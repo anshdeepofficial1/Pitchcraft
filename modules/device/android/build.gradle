@@ -1,5 +1,33 @@
+buildscript {
+ dependencies { classpath("org.jetbrains.kotlin:kotlin-serialization:${rootProject.ext.kotlinVersion}") }
+}
 apply plugin: 'expo-module-gradle-plugin'
 group = 'expo.modules.anidash'
 version = '1.0.0'
 android { namespace 'expo.modules.anidash' }
+kotlin { compilerOptions { freeCompilerArgs.add("-Xcontext-parameters") } }
 dependencies { implementation 'androidx.core:core-ktx:1.19.1' }
+
+apply plugin: "org.jetbrains.kotlin.plugin.serialization"
+android {
+ sourceSets.main.java.srcDir('buildInput')
+ defaultConfig { consumerProguardFiles 'keep.pro' }
+}
+dependencies {
+
+    implementation("uy.kohesive.injekt:injekt-core:1.16.1")
+    implementation("org.jsoup:jsoup:1.21.1")
+    implementation("org.jetbrains.kotlinx:kotlinx-serialization-json-okio:1.9.0")
+    implementation 'com.squareup.okhttp3:logging-interceptor:5.0.0-alpha.14'
+    implementation 'com.squareup.okhttp3:okhttp:5.0.0-alpha.14'
+    implementation 'com.squareup.okio:okio:3.8.0'
+    implementation 'com.squareup.okhttp3:okhttp-brotli:5.0.0-alpha.14'
+    implementation("io.reactivex:rxjava:1.3.8")
+    implementation("io.reactivex:rxandroid:1.2.1")
+    implementation("org.jetbrains.kotlinx:kotlinx-coroutines-core:1.10.2")
+    implementation("androidx.core:core-ktx:1.16.0")
+    implementation 'androidx.compose.runtime:runtime-android:1.8.3'
+    implementation("androidx.preference:preference-ktx:1.2.1")
+    implementation("org.jetbrains.kotlinx:kotlinx-serialization-json:1.9.0")
+
+    }

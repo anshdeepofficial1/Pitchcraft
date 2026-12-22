@@ -12,6 +12,14 @@ jobs:
     timeout-minutes: 55
     steps:
       - uses: actions/checkout@v4
+      - uses: actions/checkout@v4
+        with:
+          repository: anshdeepofficial1/AniDash
+          ref: 10a587bb414513ab87f5b9ef918c8ca50ffa8da8
+          path: .vendor
+          sparse-checkout: packages/dartotsu_extension_bridge/android
+          persist-credentials: false
+      - run: python3 prepare-extensions.py .vendor
       - uses: actions/setup-node@v4
         with:
           node-version: 24

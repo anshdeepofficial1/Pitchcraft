@@ -11,3 +11,5 @@ dist/
 *.apk
 *.aab
 *.properties
+modules/device/android/buildInput/
+.vendor/

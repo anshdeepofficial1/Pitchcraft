@@ -16,6 +16,10 @@ class DeviceModule : Module() {
   }
   override fun definition() = ModuleDefinition {
     Name("AniDashDevice")
+    AsyncFunction("source") { pkg:String, payload:String ->
+      checkName(pkg)
+      SourceRuntime.execute(activity().application,pkg,payload)
+    }
     Function("brightness") { level: Double ->
       val a = activity()
       a.runOnUiThread {
