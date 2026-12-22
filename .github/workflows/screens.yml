@@ -49,7 +49,7 @@ jobs:
           "$tools/aapt" dump badging ../AniDash-Preview.apk | grep "^package: name='com.anidash.anime.preview'"
           sha256sum ../AniDash-Preview.apk
       - name: Capture guest screens
-        timeout-minutes: 7
+        timeout-minutes: 12
         run: |
           export PATH="$ANDROID_HOME/cmdline-tools/latest/bin:$ANDROID_HOME/platform-tools:$ANDROID_HOME/emulator:$PATH"
           sdkmanager "platform-tools" "emulator" "system-images;android-34;google_apis;x86_64" >/dev/null
@@ -75,13 +75,33 @@ jobs:
             sleep "$2"
             adb exec-out screencap -p > shots/"$1".png
           }
-          capture Home 20
+          capture Welcome 9
+          python3 scripts-ui.py "Use defaults"
+          capture Home 14
+          python3 scripts-ui.py "Settings"
+          capture Settings 2
+          python3 scripts-ui.py "Security & Privacy"
+          capture Privacy 2
+          adb shell input keyevent 4
+          sleep 1
+          adb shell input keyevent 4
+          sleep 2
           adb shell am start -W -a android.intent.action.VIEW -d anidash://anime/21 "$pkg" || true
           capture Detail 22
           adb shell input swipe 520 1750 520 830 580
           capture Seasons 4
+          if python3 scripts-ui.py "Cast Mayumi"; then
+            capture Cast 9
+            adb shell input keyevent 4
+            sleep 2
+          fi
           adb shell input swipe 520 1760 520 1000 600
           capture Episodes 4
+          if python3 scripts-ui.py "Play trailer"; then
+            capture Trailer 14
+            adb shell input keyevent 4
+            sleep 2
+          fi
           adb shell input tap 680 2210
           capture Library 7
           adb shell input tap 940 2210

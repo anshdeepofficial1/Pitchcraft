@@ -16,6 +16,15 @@ class DeviceModule : Module() {
   }
   override fun definition() = ModuleDefinition {
     Name("AniDashDevice")
+    Function("privacy") { screen:Boolean, recent:Boolean ->
+      val a=activity()
+      a.runOnUiThread {
+        val flag=android.view.WindowManager.LayoutParams.FLAG_SECURE
+        if(screen || (android.os.Build.VERSION.SDK_INT<33 && recent)) a.window.addFlags(flag)
+        else a.window.clearFlags(flag)
+        if(android.os.Build.VERSION.SDK_INT>=33) a.setRecentsScreenshotEnabled(!recent)
+      }
+    }
     AsyncFunction("script") { code:String, promise:expo.modules.kotlin.Promise -> ScriptHost(activity(),promise).start(code) }
     AsyncFunction("source") { pkg:String, payload:String ->
       checkName(pkg)

@@ -1,3 +1,7 @@
+import { Actor, Trailer, People } from "./people";
+import { BackHandler } from "react-native";
+import { useEffect } from "react";
+import { SourceChoice } from "./sourceChoice";
 import { artwork } from "./art";
 import { Ionicons } from "@expo/vector-icons";
 import { Round, Bar, warn } from "./ui";
@@ -42,7 +46,9 @@ function favKey() {
   return scope() + "-favorites";
 }
 export function Favorites({ open }: Open) {
-  const rows = read<Entry[]>(favKey(), []);
+  const rows = read<Entry[]>(favKey(), []).filter(
+    (x) => !x.adult || read("adult", false),
+  );
   return (
     <ScrollView contentContainerStyle={S.pad}>
       <Bar title="Favorites" />
@@ -73,10 +79,11 @@ export function Home({ open, settings, downloads, manga }: Open & Links) {
   const h = useLoad(api.home, "home"),
     { cache } = useStore(),
     { width } = useWindowDimensions();
-  const active = Object.values(cache.list)
+  const active = (read("continue", true) ? Object.values(cache.list) : [])
+    .filter((m) => !m.media.adult || read("adult", false))
     .filter((m) => ["CURRENT", "REPEATING"].includes(m.status))
     .sort((a, b) => b.updated - a.updated);
-  const cards = h.data?.Trending?.slice(0, 10) || [];
+  const cards = read("hero", true) ? h.data?.Trending?.slice(0, 10) || [] : [];
   const height = Math.min((width - 72) * 1.15, 440) + 24;
   return (
     <ScrollView contentContainerStyle={S.pad}>
@@ -243,15 +250,31 @@ function Discover({ open }: Open) {
     </ScrollView>
   );
 }
+function useOverlay() {
+  const [overlay, show] = useState<number | string>();
+  useEffect(() => {
+    if (!overlay) return;
+    const h = BackHandler.addEventListener("hardwareBackPress", () => {
+      show(undefined);
+      return true;
+    });
+    return () => h.remove();
+  }, [overlay]);
+  return { overlay, show };
+}
 export function Search({ open, close }: Open & { close: () => void }) {
+  const [people, togglePeople] = useState(false);
+  const { overlay, show } = useOverlay();
   const [text, set] = useState(""),
     [q, query] = useState(""),
     [service, change] = useState<Tracker>("AniList"),
     [page, next] = useState(1);
   const result = useLoad(
-    () => (q ? api.search(q, service, page) : Promise.resolve([])),
-    JSON.stringify([service, q, page]),
+    () => (q && !people ? api.search(q, service, page) : Promise.resolve([])),
+    JSON.stringify([service, q, page, people]),
   );
+  if (typeof overlay === "number")
+    return <Actor id={overlay} open={open} close={() => show(undefined)} />;
   function run() {
     next(1);
     query(text.trim());
@@ -260,18 +283,39 @@ export function Search({ open, close }: Open & { close: () => void }) {
     <View style={[S.pad, { flex: 1, paddingBottom: 0 }]}>
       <Bar
         title="Search"
-        right={
+        left={
           <Pressable
-            onPress={() => {
-              change(service === "MAL" ? "AniList" : "MAL");
-              next(1);
-            }}
+            style={{ paddingVertical: 12 }}
+            onPress={() => togglePeople(!people)}
           >
-            <Text style={{ color: "#b663ff" }}>{service}</Text>
+            <Text style={{ color: "#bb80ff" }}>
+              {people ? "Anime" : "Cast"}
+            </Text>
           </Pressable>
         }
+        right={people ? <Text style={S.muted}>Cast</Text> : null}
       />
-      {!q ? (
+      {!people && (
+        <View style={{ position: "absolute", right: 16, top: 29 }}>
+          {
+            <Pressable
+              onPress={() => {
+                change(service === "MAL" ? "AniList" : "MAL");
+                next(1);
+              }}
+            >
+              <Text style={{ color: "#b663ff" }}>{service}</Text>
+            </Pressable>
+          }
+        </View>
+      )}
+      {people ? (
+        q ? (
+          <People key={q} q={q} select={show} />
+        ) : (
+          <Text style={S.muted}>Search for a voice actor by name.</Text>
+        )
+      ) : !q ? (
         <Discover open={open} />
       ) : !result.data ? (
         <Wait state={result} />
@@ -369,6 +413,7 @@ export function Library({ open, manga, downloads, settings }: Open & Links) {
   const [filter, set] = useState("All"),
     { session, cache, message, busy } = useStore();
   const list = Object.values(cache.list)
+    .filter((m) => !m.media.adult || read("adult", false))
     .filter((m) => filter === "All" || filter === m.status)
     .sort((a, b) => b.updated - a.updated);
   if (!inside)
@@ -501,6 +546,7 @@ export function Detail({
   open,
   play,
 }: { item: Entry; play: (v: Movie) => void } & Open) {
+  const { overlay, show } = useOverlay();
   const d = useLoad(() => api.details(item), String(item.id)),
     e = d.data || item;
   const { cache, session, busy, message } = useStore(),
@@ -564,6 +610,10 @@ export function Detail({
     borderRadius: 6,
     fontSize: 13,
   };
+  if (typeof overlay === "number")
+    return <Actor id={overlay} open={open} close={() => show(undefined)} />;
+  if (typeof overlay === "string")
+    return <Trailer id={overlay} close={() => show(undefined)} />;
   return (
     <ScrollView contentContainerStyle={{ paddingBottom: 112 }}>
       <View
@@ -740,20 +790,14 @@ export function Detail({
                   })
                 }
               />
-              {e.trailer && (
-                <Button
-                  label="Trailer"
-                  on={() =>
-                    Linking.openURL(
-                      "https://www.youtube.com/watch?v=" + e.trailer,
-                    )
-                  }
-                />
-              )}
+              <SourceChoice media={e} />
+              {trailer && <Button label="Trailer" on={() => show(trailer)} />}
               {e.next && e.next.airingAt > Date.now() / 1000 && (
                 <Button
                   label="Remind me"
                   on={async () => {
+                    if (!read("reminders", true))
+                      throw Error("Enable airing reminders in Settings first");
                     if (!(await N.requestPermissionsAsync()).granted)
                       throw Error("Notifications disabled");
                     await N.scheduleNotificationAsync({
@@ -810,7 +854,13 @@ export function Detail({
             <Text style={S.h}>Cast</Text>
             <ScrollView horizontal showsHorizontalScrollIndicator={false}>
               {e.voices.map((x, i) => (
-                <View key={i} style={{ width: 94, marginRight: 8, gap: 4 }}>
+                <Pressable
+                  accessibilityRole="button"
+                  accessibilityLabel={"Cast " + x.name}
+                  onPress={() => show(x.id)}
+                  key={i}
+                  style={{ width: 94, marginRight: 8, gap: 4 }}
+                >
                   <Image
                     source={x.image}
                     style={{
@@ -826,7 +876,7 @@ export function Detail({
                   <Text style={S.muted} numberOfLines={1}>
                     {x.role}
                   </Text>
-                </View>
+                </Pressable>
               ))}
             </ScrollView>
           </>
@@ -835,9 +885,8 @@ export function Detail({
           <>
             <Text style={S.h}>Trailers</Text>
             <Pressable
-              onPress={() =>
-                Linking.openURL("https://www.youtube.com/watch?v=" + trailer)
-              }
+              accessibilityLabel="Play trailer"
+              onPress={() => show(trailer)}
             >
               <Image
                 source={"https://i.ytimg.com/vi/" + trailer + "/hqdefault.jpg"}

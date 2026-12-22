@@ -1,4 +1,5 @@
-import { chosen, sourceVideo } from "./runtime";
+import { route, remember as rememberSource } from "./sourceChoice";
+import { engines, uid, sourceVideo } from "./runtime";
 import { device } from "./device";
 import { resolve, type Addon } from "./sources";
 import { request } from "./api";
@@ -45,7 +46,14 @@ export async function episodeVideo(media: Entry, ep: number) {
   if (offline) return offline;
   const owner = scope(),
     key = owner + "-repos";
-  const custom = chosen("Anime");
+  const pick = route(media);
+  const custom = pick.engine
+    ? engines().find((s) => uid(s) === pick.engine)
+    : undefined;
+  if (pick.engine && !custom)
+    throw Error(
+      "Remembered extension unavailable. Choose a different source in title options.",
+    );
   if (custom) {
     const stream = await sourceVideo(
       custom,
@@ -54,22 +62,25 @@ export async function episodeVideo(media: Entry, ep: number) {
       read<string>("audio", "Auto"),
     );
     if (scope() !== owner) throw Error("Profile changed");
+    rememberSource(media, pick);
     return stream;
   }
-  const active = read<string>(key + "-active", ""),
+  const active = pick.addon,
     addon = read<Addon[]>(key + "-streams", []).find((a) => a.url === active);
   if (active && !addon) throw Error("Select a valid extension");
   const uri = await resolve(media, ep, read<string>("audio", "Auto"), addon);
   if (scope() !== owner) throw Error("Account changed");
+  rememberSource(media, pick);
   return { media, ep, uri };
 }
 export function Player({ v, play }: { v: Movie; play: (x: Movie) => void }) {
   const [rate, change] = useState(() => read<number>("speed", 1)),
     [fit, resize] = useState<"contain" | "cover" | "fill">("contain"),
-    [height, limit] = useState(0),
+    [height, limit] = useState(() => read<number>("quality", 0)),
     [tracks, refresh] = useState(0),
     [skip, jump] = useState<any>();
   const [auto, toggleAuto] = useState(() => read<boolean>("autonext", false));
+  const step = read<number>("seek", 10);
   const enabled = useRef(auto);
   const [light, setLight] = useState(-1),
     [volume, setVolume] = useState(1);
@@ -84,7 +95,7 @@ export function Player({ v, play }: { v: Movie; play: (x: Movie) => void }) {
   const segments = useRef<any[]>([]);
   useEffect(() => {
     let alive = true;
-    if (v.media.mal)
+    if (v.media.mal && read("aniskip", true))
       request(
         "https://api.aniskip.com/v2/skip-times/" +
           v.media.mal +
@@ -122,6 +133,8 @@ export function Player({ v, play }: { v: Movie; play: (x: Movie) => void }) {
   const player = useVideoPlayer({ uri: v.uri, headers: v.headers }, (p) => {
     p.timeUpdateEventInterval = 1;
     p.playbackRate = rate;
+    if (height)
+      p.maxResolution = { width: Math.ceil((height * 16) / 9), height };
   });
   useEffect(() => {
     mounted.current = true;
@@ -202,13 +215,14 @@ export function Player({ v, play }: { v: Movie; play: (x: Movie) => void }) {
       if (!ended) {
         position = Math.floor(t.currentTime);
         duration = player.duration;
-        jump(
-          segments.current.find(
-            (s) =>
-              s?.interval?.startTime <= position &&
-              position < s.interval.endTime,
-          ),
+        const section = segments.current.find(
+          (s) =>
+            s?.interval?.startTime <= position && position < s.interval.endTime,
         );
+        if (section && read("autoSkip", false)) {
+          player.currentTime = section.interval.endTime;
+          jump(undefined);
+        } else jump(section);
       }
     });
     const c = player.addListener("playingChange", (x) => {
@@ -239,8 +253,10 @@ export function Player({ v, play }: { v: Movie; play: (x: Movie) => void }) {
       <VideoView
         player={player}
         nativeControls
-        allowsPictureInPicture
-        startsPictureInPictureAutomatically
+        allowsPictureInPicture={!read("lock", false)}
+        startsPictureInPictureAutomatically={
+          read("pip", true) && !read("lock", false)
+        }
         contentFit={fit}
         style={{ width: "100%", aspectRatio: 16 / 9 }}
       />
@@ -260,8 +276,8 @@ export function Player({ v, play }: { v: Movie; play: (x: Movie) => void }) {
           disabled={v.ep <= 1}
           on={() => move(v.ep - 1)}
         />
-        <Button label="−10s" on={() => player.seekBy(-10)} />
-        <Button label="+10s" on={() => player.seekBy(10)} />
+        <Button label={"−" + step + "s"} on={() => player.seekBy(-step)} />
+        <Button label={"+" + step + "s"} on={() => player.seekBy(step)} />
         <Button
           label="Next"
           disabled={!!v.media.total && v.ep >= v.media.total}

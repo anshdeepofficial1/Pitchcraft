@@ -2,6 +2,7 @@
 export type Entry = {
   id: number;
   mal?: number;
+  adult?: boolean;
   title: string;
   cover: string;
   hero?: string;
@@ -14,7 +15,7 @@ export type Entry = {
   next?: { episode: number; airingAt: number };
   related?: Entry[];
   cast?: string[];
-  voices?: { name: string; image: string; role: string }[];
+  voices?: { id: number; name: string; image: string; role: string }[];
   status?: string;
   origin?: string;
   trailer?: string;
@@ -90,6 +91,7 @@ export function mergeNotes(remote: string, local: string) {
 export function media(a: any): Entry {
   return {
     id: a.id,
+    adult: !!a.isAdult,
     mal: a.idMal,
     title: a.title.english || a.title.romaji || a.title.native,
     cover: a.coverImage.extraLarge || a.coverImage.large,
@@ -108,13 +110,12 @@ export function media(a: any): Entry {
     origin: a.countryOfOrigin,
     voices: a.characters?.edges?.flatMap(
       (c: any) =>
-        c.voiceActors
-          ?.slice(0, 1)
-          .map((v: any) => ({
-            name: v.name.full,
-            image: v.image.large,
-            role: c.node.name.full,
-          })) || [],
+        c.voiceActors?.slice(0, 1).map((v: any) => ({
+          id: v.id,
+          name: v.name.full,
+          image: v.image.large,
+          role: c.node.name.full,
+        })) || [],
     ),
     cast: a.characters?.nodes.map((c: any) => c.name.full),
     trailer: a.trailer?.site === "youtube" ? a.trailer.id : undefined,
@@ -123,6 +124,7 @@ export function media(a: any): Entry {
 export function fromMal(n: any): Entry {
   return {
     id: -n.id,
+    adult: n.nsfw === "black",
     mal: n.id,
     title: n.title,
     cover: n.main_picture?.large || n.main_picture?.medium,

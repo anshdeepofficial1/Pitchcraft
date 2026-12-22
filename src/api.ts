@@ -11,6 +11,7 @@ import {
 } from "./model";
 export type Session = {
   service: Tracker;
+  paired?: boolean;
   id: number;
   name: string;
   token: string;
@@ -21,6 +22,10 @@ export const malId =
   process.env.EXPO_PUBLIC_MAL_CLIENT_ID || "dafce95c66734efefa19650c84178416";
 export const aniId = process.env.EXPO_PUBLIC_ANILIST_CLIENT_ID || "50037";
 export const backend = "https://anidashweb.vercel.app/api";
+let adult = false;
+export function setAdult(show: boolean) {
+  adult = show;
+}
 const malRoot = "https://api.myanimelist.net/v2";
 export async function request(url: string, options: RequestInit = {}) {
   const c = new AbortController(),
@@ -44,7 +49,21 @@ export async function request(url: string, options: RequestInit = {}) {
 }
 const auth = (token?: string): Record<string, string> =>
   token ? { Authorization: "Bearer " + token } : {};
-async function gql(query: string, variables: object, token?: string) {
+export async function pairRequest(path: string, body?: object) {
+  const origin = "https://anidashgo.vercel.app";
+  return request(origin + "/api/device-pair/" + path, {
+    credentials: "include",
+    headers: { "Content-Type": "application/json", Origin: origin },
+    ...(body ? { method: "POST", body: JSON.stringify(body) } : {}),
+  });
+}
+export async function gql(
+  query: string,
+  variables: object,
+  token?: string,
+  paired = false,
+) {
+  if (paired) return (await pairRequest("anilist", { query, variables })).data;
   return (
     await request("https://graphql.anilist.co", {
       method: "POST",
@@ -59,10 +78,12 @@ const full =
   base +
   " description(asHtml:false) trailer{id site} relations{nodes{" +
   base +
-  "}} status countryOfOrigin characters(perPage:12,sort:ROLE){nodes{name{full}} edges{node{name{full}} voiceActors(language:JAPANESE){name{full} image{large}}}}";
+  "}} status countryOfOrigin characters(perPage:12,sort:ROLE){nodes{name{full}} edges{node{name{full}} voiceActors(language:JAPANESE){id name{full} image{large}}}}";
 export async function home(): Promise<Record<string, Entry[]>> {
   const group = (sort: string, filter = "") =>
-    "Page(perPage:18){media(type:ANIME,isAdult:false,sort:" +
+    "Page(perPage:18){media(type:ANIME," +
+    (adult ? "" : "isAdult:false,") +
+    "sort:" +
     sort +
     filter +
     "){" +
@@ -86,7 +107,7 @@ export async function home(): Promise<Record<string, Entry[]>> {
     Object.keys(d).map((k) => [k, d[k].media.map(media)]),
   );
 }
-const mf = "main_picture,num_episodes,mean,start_date,synopsis,genres";
+const mf = "nsfw,main_picture,num_episodes,mean,start_date,synopsis,genres";
 export async function search(
   term: string,
   source: Tracker,
@@ -97,14 +118,23 @@ export async function search(
       ? "/anime?q=" + encodeURIComponent(term)
       : "/anime/ranking?ranking_type=all";
     const response = await request(
-      malRoot + q + "&limit=24&offset=" + (page - 1) * 24 + "&fields=" + mf,
+      malRoot +
+        q +
+        "&nsfw=" +
+        adult +
+        "&limit=24&offset=" +
+        (page - 1) * 24 +
+        "&fields=" +
+        mf,
       { headers: { "X-MAL-CLIENT-ID": malId } },
     );
     return response.data.map((r: any) => fromMal(r.node));
   }
   return (
     await gql(
-      "query($q:String,$p:Int){Page(page:$p,perPage:24){media(type:ANIME,isAdult:false,search:$q,sort:" +
+      "query($q:String,$p:Int){Page(page:$p,perPage:24){media(type:ANIME," +
+        (adult ? "" : "isAdult:false,") +
+        "search:$q,sort:" +
         (term ? "SEARCH_MATCH" : "TRENDING_DESC") +
         "){" +
         base +
@@ -117,7 +147,9 @@ export async function details(e: Entry): Promise<Entry> {
   const query =
     "query($id:Int){Media(" +
     (e.id < 0 ? "idMal" : "id") +
-    ":$id,type:ANIME,isAdult:false){" +
+    ":$id,type:ANIME," +
+    (adult ? "" : "isAdult:false") +
+    "){" +
     full +
     "}}";
   return media((await gql(query, { id: Math.abs(e.id) })).Media);
@@ -167,11 +199,18 @@ function mark(l: any, m: Entry): Mark {
 }
 export async function library(s: Session): Promise<List> {
   const data: List = {};
+  if (
+    s.paired &&
+    (await gql("query{Viewer{id}}", {}, undefined, true)).Viewer.id !== s.id
+  )
+    throw Error("Paired account changed");
   for (let page = 1; page <= 250; page++) {
     if (s.service === "MAL") {
       const res = await request(
         malRoot +
-          "/users/@me/animelist?limit=100&offset=" +
+          "/users/@me/animelist?nsfw=" +
+          adult +
+          "&limit=100&offset=" +
           (page - 1) * 100 +
           "&fields=" +
           mf +
@@ -193,10 +232,11 @@ export async function library(s: Session): Promise<List> {
             "}}}}",
           { id: s.id, p: page },
           s.token,
+          s.paired,
         )
       ).Page;
       for (const l of d.mediaList)
-        if (l.media && !l.media.isAdult)
+        if (l.media && (adult || !l.media.isAdult))
           data[l.media.id] = mark(l, media(l.media));
       if (!d.pageInfo.hasNextPage) return data;
     }
@@ -245,6 +285,7 @@ export async function push(
       "}} Viewer{id}}",
     { id },
     s.token,
+    s.paired,
   );
   if (remote.Viewer.id !== s.id) throw Error("Account changed");
   const last = remote.Media.mediaListEntry;
@@ -255,6 +296,7 @@ export async function push(
       "}}",
     { id, p: next.count, s: next.status, n: next.notes, r: next.score * 10 },
     s.token,
+    s.paired,
   );
   return mark(save.SaveMediaListEntry, m.media);
 }
@@ -263,6 +305,7 @@ export async function manga(term: string) {
   const res = await request(
     md +
       "/manga?limit=30&includes[]=cover_art&contentRating[]=safe&contentRating[]=suggestive&" +
+      (adult ? "contentRating[]=erotica&contentRating[]=pornographic&" : "") +
       (term
         ? "title=" + encodeURIComponent(term)
         : "order[followedCount]=desc"),

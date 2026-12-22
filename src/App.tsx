@@ -1,3 +1,6 @@
+import { AppState } from "react-native";
+import { Onboard, Logo, protect } from "./setup";
+import { setAdult } from "./api";
 import { useTheme } from "./theme";
 import { Image } from "expo-image";
 import { watch } from "./notifications";
@@ -30,6 +33,15 @@ const tabs = [
 ] as const;
 function Shell() {
   const theme = useTheme();
+  const [welcome, showWelcome] = useState(() => !read("welcome-v2", false));
+  const [locked, lock] = useState(false);
+  useEffect(() => {
+    const listener = AppState.addEventListener("change", (state) => {
+      if (state === "background" && read("lock", false)) lock(true);
+      if (state === "active") protect();
+    });
+    return () => listener.remove();
+  }, []);
   const [tab, select] = useState(0),
     [stack, set] = useState<Entry[]>([]),
     [file, play] = useState<Movie>(),
@@ -56,6 +68,7 @@ function Shell() {
     show(false);
   }
   function back() {
+    if (locked || welcome) return false;
     if (file) play(undefined);
     else if (stack.length) set((p) => p.slice(0, -1));
     else if (downloads) show(false);
@@ -66,12 +79,15 @@ function Shell() {
   useEffect(() => {
     const b = BackHandler.addEventListener("hardwareBackPress", back);
     return () => b.remove();
-  }, [tab, file, stack, downloads]);
+  }, [tab, file, stack, downloads, locked, welcome]);
   async function start() {
     try {
+      protect();
+      setAdult(read("adult", false));
       if (read("lock", false) && !(await Local.authenticateAsync()).success)
         throw Error("Unlock AniDash");
       await init();
+      lock(false);
     } catch (e) {
       fail(String(e));
     }
@@ -117,16 +133,26 @@ function Shell() {
           </>
         ) : (
           <View style={{ alignItems: "center", gap: 16 }}>
-            <Image
-              source={require("../assets/icon.png")}
-              style={{ height: 94, width: 94, borderRadius: 24 }}
-            />
+            <Logo />
             <Text style={S.head}>AniDash</Text>
             <ActivityIndicator color={theme.accent} />
           </View>
         )}
       </View>
     );
+  if (locked)
+    return (
+      <View style={{ flex: 1, justifyContent: "center", padding: 20, gap: 20 }}>
+        <Logo />
+        <Button
+          label="Unlock AniDash"
+          on={async () => {
+            if ((await Local.authenticateAsync()).success) lock(false);
+          }}
+        />
+      </View>
+    );
+  if (welcome) return <Onboard done={() => showWelcome(false)} />;
   const e = stack.at(-1);
   return (
     <View style={[S.body, { backgroundColor: theme.background }]}>

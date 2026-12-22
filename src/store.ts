@@ -57,6 +57,7 @@ function commit(cache: Cache) {
 let generation = 0;
 async function switchTo(session: api.Session | null) {
   generation++;
+  followUp = false;
   const key = session ? session.service + "-" + session.id : "guest";
   const cache = read(key, empty());
   if (session) await Secure.setItemAsync(sessionKey, JSON.stringify(session));
@@ -68,7 +69,24 @@ export async function init() {
   const s = await Secure.getItemAsync(sessionKey);
   await switchTo(s ? JSON.parse(s) : null);
 }
-export const logout = () => switchTo(null);
+export async function acceptPair(user: { id: number; name: string }) {
+  if (scope() !== "guest" || !Number.isSafeInteger(user.id))
+    throw Error("Profile changed");
+  const verified = await api.gql("query{Viewer{id name}}", {}, undefined, true);
+  if (verified.Viewer.id !== user.id) throw Error("Pairing identity changed");
+  await switchTo({
+    id: user.id,
+    name: user.name,
+    service: "AniList",
+    paired: true,
+    token: "",
+    expires: 0,
+  });
+}
+export async function logout() {
+  if (snap.session?.paired) await api.pairRequest("logout", {}).catch(() => {});
+  return switchTo(null);
+}
 export async function login(service: Tracker) {
   const ani = service === "AniList",
     state = randomUUID(),
@@ -113,6 +131,7 @@ export async function login(service: Tracker) {
         redirect_uri: callback,
       });
   const user = await api.identify(service, credentials.token);
+  if (snap.session?.paired) await api.pairRequest("logout", {}).catch(() => {});
   await switchTo({ service, ...credentials, ...user });
 }
 export function find(list: List, e: Entry) {
@@ -143,7 +162,10 @@ export function save(m: Mark) {
     pending[id] = value;
   }
   commit({ list, pending, bases });
-  if (session) void sync(false);
+  if (session && !read("defer", false)) {
+    if (snap.busy) followUp = true;
+    else void sync(false);
+  }
 }
 function structured(c: Cache) {
   return {
@@ -159,6 +181,22 @@ export function discard(id: number) {
   delete c.list[id];
   commit(c);
   void sync();
+}
+let followUp = false;
+export async function backgroundSync() {
+  api.setAdult(read("adult", false));
+  if (!snap.ready) {
+    const raw = await Secure.getItemAsync(sessionKey);
+    if (!raw) return;
+    const session: api.Session = JSON.parse(raw);
+    publish({
+      session,
+      cache: read(session.service + "-" + session.id, empty()),
+      ready: true,
+    });
+  }
+  if (snap.session && !snap.busy) await sync();
+  if (snap.message) throw Error(snap.message);
 }
 export async function sync(pull = true) {
   let s = snap.session;
@@ -204,7 +242,13 @@ export async function sync(pull = true) {
   } catch (e) {
     if (g === generation) publish({ message: String(e) });
   } finally {
-    if (g === generation) publish({ busy: false });
+    if (g === generation) {
+      publish({ busy: false });
+      if (followUp) {
+        followUp = false;
+        void sync(false);
+      }
+    }
   }
 }
 export function autoSync() {
@@ -219,6 +263,12 @@ export function autoSync() {
   const t = setInterval(retry, 60000);
   const a = AppState.addEventListener("change", (s) => {
     if (s === "active") retry();
+    else if (
+      s === "background" &&
+      read("defer", false) &&
+      Object.keys(snap.cache.pending).length
+    )
+      void sync(false);
   });
   return () => {
     clearInterval(t);
@@ -230,7 +280,7 @@ export async function admin(
   body?: { title: string; message: string },
 ) {
   const s = snap.session;
-  if (s?.service !== "AniList" || !pin)
+  if (s?.service !== "AniList" || s.paired || s.id !== 8013267 || !pin)
     throw Error("AniList owner login and PIN required");
   const req = (path: string) =>
     api.request(api.backend + "/" + path, {
