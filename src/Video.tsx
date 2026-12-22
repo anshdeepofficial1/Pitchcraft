@@ -1,3 +1,4 @@
+import { CardArt } from "./posters";
 import { route, remember as rememberSource } from "./sourceChoice";
 import { engines, uid, sourceVideo } from "./runtime";
 import { device } from "./device";
@@ -412,7 +413,7 @@ export function Downloads({ play }: { play: (v: Movie) => void }) {
       <Text style={S.text}>{message}</Text>
       {files.map((f) => (
         <View style={S.row} key={f.uri}>
-          <Cover uri={f.media.cover} />
+          <CardArt entry={f.media} style={{width:55,height:83,borderRadius:7}} />
           <View style={{ flex: 1 }}>
             <Text style={S.text}>{f.media.title}</Text>
             <Text style={S.muted}>Episode {f.ep}</Text>

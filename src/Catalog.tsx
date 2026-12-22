@@ -2,7 +2,7 @@ import { Actor, Trailer, People } from "./people";
 import { BackHandler, Modal } from "react-native";
 import { useEffect } from "react";
 import { SourceChoice } from "./sourceChoice";
-import { artwork } from "./art";
+import { CardArt, usePosters, episodeArt, rememberPoster, loadArt } from "./posters";
 import { Ionicons } from "@expo/vector-icons";
 import { Round, Bar, warn } from "./ui";
 import { read, write, scope } from "./store";
@@ -62,8 +62,7 @@ export function Favorites({ open }: Open) {
             key={item.id}
             onPress={() => open(item)}
           >
-            <Image
-              source={item.cover}
+            <CardArt entry={item} eager
               style={{ width: "100%", aspectRatio: 2 / 3, borderRadius: 10 }}
             />
             <Text numberOfLines={1} style={S.text}>
@@ -84,6 +83,7 @@ export function Home({ open, settings, downloads, manga }: Open & Links) {
     .filter((m) => ["CURRENT", "REPEATING"].includes(m.status))
     .sort((a, b) => b.updated - a.updated);
   const cards = read("hero", true) ? h.data?.Trending?.slice(0, 10) || [] : [];
+  const posters=usePosters(cards,true);
   const height = Math.min((width - 72) * 1.15, 440) + 24;
   return (
     <ScrollView contentContainerStyle={S.pad}>
@@ -104,13 +104,13 @@ export function Home({ open, settings, downloads, manga }: Open & Links) {
       {cards.length > 0 && isHeroCarouselAvailable() ? (
         <HeroCarouselView
           style={{ height, marginHorizontal: -16 }}
-          items={cards.map((e) => ({
+          items={cards.map((e,i) => ({
             id: String(e.id),
             title: e.title,
             overview: e.description || "",
             label: "Trending",
-            backdropUrl: e.hero || e.cover,
-            posterUrl: e.cover,
+            backdropUrl: posters[i] || e.hero || e.cover,
+            posterUrl: posters[i] || e.cover,
             badges: [e.year, e.format, e.total && e.total + " episodes"]
               .filter(Boolean)
               .map(String),
@@ -123,7 +123,7 @@ export function Home({ open, settings, downloads, manga }: Open & Links) {
         />
       ) : cards.length > 0 ? (
         <ScrollView horizontal pagingEnabled>
-          {cards.map((e) => (
+          {cards.map((e,i) => (
             <Pressable
               key={e.id}
               onPress={() => open(e)}
@@ -135,7 +135,7 @@ export function Home({ open, settings, downloads, manga }: Open & Links) {
               }}
             >
               <Image
-                source={e.hero || e.cover}
+                source={posters[i] || e.hero || e.cover}
                 style={{ height, width: "100%" }}
               />
               <LinearGradient
@@ -184,8 +184,7 @@ export function Home({ open, settings, downloads, manga }: Open & Links) {
                       overflow: "hidden",
                     }}
                   >
-                    <Image
-                      source={m.media.hero || m.media.cover}
+                    <CardArt entry={m.media} wide eager
                       style={{ width: "100%", height: "100%" }}
                     />
                     <LinearGradient
@@ -332,8 +331,7 @@ export function Search({ open, close }: Open & { close: () => void }) {
               onPress={() => open(item)}
               style={{ width: "33.33%", padding: 4, marginBottom: 12 }}
             >
-              <Image
-                source={item.cover}
+              <CardArt entry={item} eager
                 style={{ aspectRatio: 2 / 3, borderRadius: 10, width: "100%" }}
               />
               <Text style={S.text} numberOfLines={2}>
@@ -444,8 +442,7 @@ export function Library({ open, manga, downloads, settings }: Open & Links) {
                 backgroundColor: "#1b1b1d",
               }}
             >
-              <Image
-                source={art?.hero || art?.cover}
+              <CardArt entry={art} wide
                 style={{ width: "100%", height: "100%", opacity: 0.72 }}
               />
               <LinearGradient
@@ -514,7 +511,7 @@ export function Library({ open, manga, downloads, settings }: Open & Links) {
         renderItem={({ item: m }) => (
           <View>
             <Pressable style={S.row} onPress={() => open(m.media)}>
-              <Cover uri={m.media.cover} />
+              <CardArt entry={m.media} eager style={{width:55,height:83,borderRadius:7}} />
               <View style={{ flex: 1, gap: 6 }}>
                 <Text style={S.text}>{m.media.title}</Text>
                 <Text style={S.muted}>
@@ -587,7 +584,7 @@ export function Detail({
   const { width } = useWindowDimensions();
   const r = resume(m),
     progress = r.ep === ep && r.dur ? r.sec / r.dur : 0;
-  const art = useLoad(() => artwork(item), String(item.id)).data;
+  const art = useLoad(() => loadArt(item), String(item.id)).data;
   const season = art?.seasons.find((s) => s.first <= ep && ep <= s.last);
   const still = art?.rows.find((row) => row.ep === ep);
   const meta = art?.meta;
@@ -595,7 +592,11 @@ export function Detail({
   const [broken, failImage] = useState("");
   const [noLogo, failLogo] = useState(false);
   const [allEpisodes, toggleList] = useState(false);
-  const poster = season?.image || still?.image || meta?.poster;
+  const poster = episodeArt(art,ep);
+  const progressEpisode=resume(m).ep;
+  useEffect(()=>{
+    if(poster && broken!==poster)rememberPoster(e,ep,progressEpisode,poster);
+  },[poster,broken,e.id,e.mal,ep,progressEpisode]);
   const selectEpisode = (n: number) => {
     choose(n);
     set(Math.floor((n - 1) / 100));
@@ -642,7 +643,7 @@ export function Detail({
       >
         <Image
           source={poster && broken !== poster ? poster : e.cover || e.hero}
-          onError={() => failImage(poster)}
+          onError={() => failImage(poster || "")}
           transition={200}
           contentPosition="top"
           style={{ position: "absolute", inset: 0 }}

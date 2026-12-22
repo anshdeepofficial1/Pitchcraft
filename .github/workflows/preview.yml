@@ -32,9 +32,10 @@ jobs:
       - run: bun test tests && bun run check
       - name: Generate preview
         run: |
-          node -e 'let a=require("./app.json"); a.expo.android.package="com.anidash.anime.preview"; a.expo.name="AniDash Preview"; let p=require("./package.json"); p.expo={autolinking:{android:{exclude:["react-native-onesignal"]}}}; require("fs").writeFileSync("package.json",JSON.stringify(p)); require("fs").writeFileSync("app.json",JSON.stringify(a))'
+          sed -i "s/com.anidash.anime.preview/com.anidash.anime.test${{ github.run_id }}/g" src/people.tsx
+          node -e 'let a=require("./app.json"); a.expo.android.package="com.anidash.anime.test${{ github.run_id }}"; a.expo.android.versionCode=5000002; a.expo.name="AniDash Test"; let p=require("./package.json"); p.expo={autolinking:{android:{exclude:["react-native-onesignal"]}}}; require("fs").writeFileSync("package.json",JSON.stringify(p)); require("fs").writeFileSync("app.json",JSON.stringify(a))'
           node_modules/.bin/expo prebuild --platform android --no-install
-      - name: Assemble signed ARM64 release
+      - name: Assemble signed phone and emulator release
         run: |
           umask 077
           export PASS=$(openssl rand -hex 24)
@@ -42,14 +43,70 @@ jobs:
           keytool -genkeypair -alias preview -keystore "$RUNNER_TEMP/test.p12" -storepass:env PASS -keypass:env PASS -keyalg RSA -keysize 3072 -validity 3650 -dname "CN=AniDash Preview"
           printf 'storeFile=test.p12\nkeyAlias=preview\nstorePassword=%s\nkeyPassword=%s\n' "$PASS" "$PASS" > "$ANIDASH_KEY_PROPERTIES"
           cd android
-          bash gradlew :app:assembleRelease -PreactNativeArchitectures=arm64-v8a --max-workers=2 --no-daemon
+          bash gradlew :app:assembleRelease -PreactNativeArchitectures=arm64-v8a,x86_64 --max-workers=2 --no-daemon
           cp app/build/outputs/apk/release/app-release.apk ../AniDash-Preview.apk
           tools=$(ls -d "$ANDROID_HOME"/build-tools/* | sort -V | tail -1)
           "$tools/apksigner" verify --print-certs ../AniDash-Preview.apk
-          "$tools/aapt" dump badging ../AniDash-Preview.apk | grep "^package: name='com.anidash.anime.preview'"
+          "$tools/aapt" dump badging ../AniDash-Preview.apk | grep "^package: name='com.anidash.anime.test${{ github.run_id }}'"
           sha256sum ../AniDash-Preview.apk
       - uses: actions/upload-artifact@v4
         with:
           name: AniDash-Preview
           path: AniDash-Preview.apk
           if-no-files-found: error
+      - name: Install final APK and verify cold start and artwork
+        timeout-minutes: 12
+        run: |
+          export PATH="$ANDROID_HOME/cmdline-tools/latest/bin:$ANDROID_HOME/platform-tools:$ANDROID_HOME/emulator:$PATH"
+          sdkmanager "platform-tools" "emulator" "system-images;android-34;google_apis;x86_64" >/dev/null
+          export ANDROID_AVD_HOME="$HOME/.android/avd"
+          mkdir -p "$ANDROID_AVD_HOME"
+          echo no | avdmanager create avd -n screen -k "system-images;android-34;google_apis;x86_64" --device pixel_6 --force
+          export ANDROID_AVD_HOME="$(dirname "$(find "$HOME" -name screen.ini -print -quit)")"
+          emulator -list-avds
+          sudo setfacl -m u:"$(id -un)":rw /dev/kvm || sudo chown "$(id -un)" /dev/kvm
+          emulator -avd screen -no-window -no-audio -no-boot-anim -no-snapshot -gpu swiftshader -memory 3072 -camera-back none &
+          pid=$!
+          for i in {1..60}; do kill -0 "$pid"; adb devices | grep -q emulator && break; sleep 2; done
+          timeout 90 adb wait-for-device
+          until adb shell getprop sys.boot_completed | grep -q 1; do sleep 3; done
+          adb shell input keyevent 82
+          adb shell settings put secure navigation_mode 2
+          adb shell getprop ro.product.cpu.abilist
+          adb install AniDash-Preview.apk
+          adb install -r AniDash-Preview.apk
+          pkg=com.anidash.anime.test${{ github.run_id }}
+          adb shell am start -W -n "$pkg/.MainActivity"
+          mkdir shots
+          capture() {
+            sleep "$2"
+            adb exec-out screencap -p > shots/"$1".png
+          }
+          capture Welcome 16
+          if adb shell dumpsys window | grep "mCurrentFocus.*Not Responding: com.google.android.apps.nexuslauncher"; then
+            python3 scripts-ui.py "Close app"
+            capture Welcome 4
+          fi
+          adb logcat -d -s AndroidRuntime:E ReactNativeJS:E | tail -60
+          python3 scripts-ui.py "Use defaults"
+          capture Home 14
+          adb shell am start -W -a android.intent.action.VIEW -d anidash://anime/21 "$pkg"
+          capture Detail 24
+          adb shell input tap 870 213
+          sleep 2
+          adb shell input keyevent 4
+          sleep 3
+          adb shell input tap 450 2210
+          capture Favorites 8
+          adb shell am force-stop "$pkg"
+          adb shell am start -W -n "$pkg/.MainActivity"
+          sleep 12
+          adb shell input tap 450 2210
+          capture Reopened 5
+          adb shell pidof "$pkg"
+          adb shell dumpsys window | grep -E "mCurrentFocus.*$pkg"
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: verification
+          path: shots/*.png

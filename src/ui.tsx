@@ -1,3 +1,4 @@
+import { CardArt } from "./posters";
 import { useTheme } from "./theme";
 import { useEffect, useState } from "react";
 import {
@@ -13,7 +14,7 @@ import {
 } from "react-native";
 import { Image } from "expo-image";
 import { Ionicons } from "@expo/vector-icons";
-import Poster from "../components/Poster";
+
 import type { Entry } from "./model";
 export const S = StyleSheet.create({
   body: { backgroundColor: "#000", flex: 1 },
@@ -178,7 +179,7 @@ export function Shelf({
             onPress={() => open(item)}
             style={{ width: 112, marginRight: 10, gap: 5 }}
           >
-            <Poster url={item.cover} id={String(item.id)} />
+            <CardArt entry={item} recyclingKey={String(item.id)} cachePolicy="memory-disk" transition={180} style={{width:"100%",aspectRatio:2/3,borderRadius:9}} />
             <Text numberOfLines={1} style={S.text}>
               {item.title}
             </Text>

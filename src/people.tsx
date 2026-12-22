@@ -1,3 +1,4 @@
+import { CardArt } from "./posters";
 import { useState } from "react";
 import { View, Text, FlatList, Pressable, ScrollView } from "react-native";
 import { Image } from "expo-image";
@@ -229,7 +230,7 @@ export function Actor({
         }
         renderItem={({ item: x }) => (
           <Pressable style={S.row} onPress={() => open(x.entry)}>
-            <Cover uri={x.entry.cover} />
+            <CardArt entry={x.entry} style={{width:55,height:83,borderRadius:7}} />
             <View style={{ flex: 1, gap: 4 }}>
               <Text style={S.text}>{x.entry.title}</Text>
               <Text style={S.muted}>
