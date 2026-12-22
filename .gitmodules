@@ -1,0 +1,3 @@
+[submodule "upstream/streamyfin"]
+	path = upstream/streamyfin
+	url = https://github.com/streamyfin/streamyfin.git

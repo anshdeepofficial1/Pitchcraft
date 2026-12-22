@@ -1,0 +1,30 @@
+{
+  "expo": {
+    "name": "AniDash",
+    "slug": "anidash-streamyfin",
+    "version": "5.0.0",
+    "orientation": "default",
+    "icon": "./assets/icon.png",
+    "scheme": [
+      "anidash",
+      "shonenx"
+    ],
+    "userInterfaceStyle": "dark",
+    "android": {
+      "package": "com.anidash.anime",
+      "versionCode": 5000001,
+      "allowBackup": false
+    },
+    "plugins": [
+      "expo-secure-store",
+      "expo-video",
+      "expo-notifications",
+      "expo-web-browser",
+      "expo-local-authentication",
+      "./signing.js"
+    ],
+    "platforms": [
+      "android"
+    ]
+  }
+}

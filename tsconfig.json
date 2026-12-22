@@ -1,0 +1,14 @@
+{
+  "extends": "expo/tsconfig.base",
+  "compilerOptions": {
+    "strict": true,
+    "skipLibCheck": true,
+    "types": ["node", "react"]
+  },
+  "include": [
+    "index.ts",
+    "src/**/*",
+    "components/**/*",
+    "modules/hero-carousel/**/*.ts*"
+  ]
+}
