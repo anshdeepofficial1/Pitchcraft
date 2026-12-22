@@ -88,6 +88,8 @@ jobs:
           capture Search 8
           adb logcat -d -s AndroidRuntime:E ReactNativeJS:E | tail -50
           adb shell pidof "$pkg"
+          adb shell dumpsys activity activities | grep -E "(topResumedActivity|mResumedActivity).*com.anidash.anime.preview"
+          if adb logcat -d -s AndroidRuntime:E | grep -q "FATAL EXCEPTION"; then exit 1; fi
       - uses: actions/upload-artifact@v4
         if: always()
         with:
