@@ -1,3 +1,4 @@
+import { device } from "./device";
 import { resolve, type Addon } from "./sources";
 import { request } from "./api";
 import { useEffect, useRef, useState } from "react";
@@ -53,6 +54,16 @@ export function Player({ v, play }: { v: Movie; play: (x: Movie) => void }) {
     [skip, jump] = useState<any>();
   const [auto, toggleAuto] = useState(() => read<boolean>("autonext", false));
   const enabled = useRef(auto);
+  const [light, setLight] = useState(-1),
+    [volume, setVolume] = useState(1);
+  useEffect(
+    () => () => {
+      try {
+        device.brightness(-1);
+      } catch {}
+    },
+    [],
+  );
   const segments = useRef<any[]>([]);
   useEffect(() => {
     let alive = true;
@@ -260,6 +271,34 @@ export function Player({ v, play }: { v: Movie; play: (x: Movie) => void }) {
             )
           }
         />
+      </View>
+      <Text style={S.h}>Brightness</Text>
+      <View style={S.wrap}>
+        {[-1, 0.1, 0.25, 0.5, 0.75, 1].map((n) => (
+          <Button
+            key={n}
+            label={n < 0 ? "System" : n * 100 + "%"}
+            active={light === n}
+            on={() => {
+              device.brightness(n);
+              setLight(n);
+            }}
+          />
+        ))}
+      </View>
+      <Text style={S.h}>Volume</Text>
+      <View style={S.wrap}>
+        {[0, 0.25, 0.5, 0.75, 1].map((n) => (
+          <Button
+            key={n}
+            label={n * 100 + "%"}
+            active={volume === n}
+            on={() => {
+              player.volume = n;
+              setVolume(n);
+            }}
+          />
+        ))}
       </View>
       <Text style={S.h}>Playback speed</Text>
       <View style={S.wrap}>

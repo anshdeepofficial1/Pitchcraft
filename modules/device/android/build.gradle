@@ -1,0 +1,5 @@
+apply plugin: 'expo-module-gradle-plugin'
+group = 'expo.modules.anidash'
+version = '1.0.0'
+android { namespace 'expo.modules.anidash' }
+dependencies { implementation 'androidx.core:core-ktx:1.19.1' }

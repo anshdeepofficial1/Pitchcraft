@@ -1,3 +1,6 @@
+import { device } from "./device";
+import { File, Paths } from "expo-file-system";
+import { randomUUID } from "expo-crypto";
 import { manifest, type Addon } from "./sources";
 import { useState } from "react";
 import { View, Text, Alert, Linking } from "react-native";
@@ -10,6 +13,7 @@ type Source = {
   version: string;
   kind: string;
   link: string;
+  pkg?: string;
 };
 type Repo = { url: string; items: Source[] };
 export function Extensions() {
@@ -60,6 +64,10 @@ export function Extensions() {
           );
           return {
             title: x.name,
+            pkg:
+              x.apk && typeof x.pkg === "string" && link.origin === u.origin
+                ? x.pkg
+                : undefined,
             lang: String(x.lang || "all").toLowerCase(),
             version: String(x.version || ""),
             kind:
@@ -83,6 +91,33 @@ export function Extensions() {
       toggle(false);
     }
   }
+  async function apk(x: Source) {
+    if (!x.pkg || !x.link || busy) return;
+    toggle(true);
+    const f = new File(Paths.cache, "extension-" + randomUUID() + ".apk");
+    try {
+      for (const file of Paths.cache.list())
+        if (
+          file instanceof File &&
+          /^extension-.*\.apk$/.test(file.name) &&
+          file.modificationTime &&
+          Date.now() - file.modificationTime > 86400000
+        )
+          file.delete();
+      await File.downloadFileAsync(x.link, f);
+      if (!(await device.install(f.uri, x.pkg))) {
+        f.delete();
+        Alert.alert(
+          "Return and tap install again after allowing installation.",
+        );
+      }
+    } catch (e) {
+      if (f.exists) f.delete();
+      Alert.alert(String(e));
+    } finally {
+      toggle(false);
+    }
+  }
   const all = repos.flatMap((r) => r.items);
   const found = all.filter(
     (i) =>
@@ -94,8 +129,7 @@ export function Extensions() {
     <View style={S.panel}>
       <Text style={S.h}>Extensions</Text>
       <Text style={S.muted}>
-        Install an HTTPS Stremio manifest for direct playback. Aniyomi APK and
-        Mangayomi script indexes are browse-only.
+        Install an HTTPS Stremio manifest for direct playback. Android handles APK installation. Aniyomi APK and Mangayomi script playback are unavailable in this preview.
       </Text>
       <Field
         value={url}
@@ -156,9 +190,33 @@ export function Extensions() {
       />
       <Text style={S.muted}>{found.length} matches</Text>
       {found.slice(0, 100).map((x, i) => (
-        <Text key={i} style={S.text}>
-          {x.title} • {x.lang} • {x.version}
-        </Text>
+        <View key={i}>
+          <Text style={S.text}>
+            {x.title} • {x.lang} • {x.version}
+          </Text>
+          {x.pkg && x.link ? (
+            <View style={S.wrap}>
+              <Button
+                disabled={busy}
+                label="Install / update"
+                on={() =>
+                  Alert.alert(
+                    "Trust this extension?",
+                    x.pkg +
+                      " from " +
+                      new URL(x.link).hostname +
+                      ". Only install packages from trusted publishers.",
+                    [
+                      { text: "Cancel" },
+                      { text: "Review in Android", onPress: () => void apk(x) },
+                    ],
+                  )
+                }
+              />
+              <Button label="Uninstall" on={() => device.remove(x.pkg!)} />
+            </View>
+          ) : null}
+        </View>
       ))}
     </View>
   );
