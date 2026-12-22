@@ -667,9 +667,19 @@ export function Detail({
             active={liked}
             label="Favorite"
             on={() => {
+              if (!liked && !d.data && !item.cover) return Alert.alert("Please wait for title details to load.");
               const next = liked
                 ? favorites.filter((x) => x.id !== item.id)
-                : [{ ...item, hero: e.hero, cover: e.cover }, ...favorites];
+                : [{
+                    ...item,
+                    title: e.title || item.title,
+                    mal: e.mal || item.mal,
+                    adult: e.adult ?? item.adult,
+                    format: e.format || item.format,
+                    total: e.total ?? item.total,
+                    hero: e.hero || item.hero,
+                    cover: e.cover || item.cover,
+                  }, ...favorites];
               write(favKey(), next);
               setFav(next);
             }}
