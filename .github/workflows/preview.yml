@@ -24,7 +24,7 @@ jobs:
       - run: bun test tests && bun run check
       - name: Generate preview
         run: |
-          node -e 'let a=require("./app.json"); a.expo.android.package="com.anidash.anime.preview"; a.expo.name="AniDash Preview"; require("fs").writeFileSync("app.json",JSON.stringify(a))'
+          node -e 'let a=require("./app.json"); a.expo.android.package="com.anidash.anime.preview"; a.expo.name="AniDash Preview"; let p=require("./package.json"); p.expo={autolinking:{android:{exclude:["react-native-onesignal"]}}}; require("fs").writeFileSync("package.json",JSON.stringify(p)); require("fs").writeFileSync("app.json",JSON.stringify(a))'
           node_modules/.bin/expo prebuild --platform android --no-install
       - name: Assemble signed ARM64 release
         run: |
