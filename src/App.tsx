@@ -13,21 +13,18 @@ import { SafeAreaProvider, SafeAreaView } from "react-native-safe-area-context";
 import { Ionicons } from "@expo/vector-icons";
 import * as Local from "expo-local-authentication";
 import * as N from "expo-notifications";
-import { Home, Search, Detail, Library } from "./Catalog";
+import { Home, Search, Detail, Library, Favorites } from "./Catalog";
 import { Manga } from "./Manga";
 import { More } from "./More";
 import { Downloads, Player, type Movie } from "./Video";
-import { Button, S } from "./ui";
+import { Button, S, Round } from "./ui";
 import { init, read, useStore, autoSync, scope } from "./store";
 import type { Entry } from "./model";
 import { PlatformBlurView } from "../components/PlatformBlurView";
-const tabs = ["Home", "Search", "Library", "Manga", "More"];
-const icons = [
-  "home",
-  "search",
-  "bookmarks",
-  "book",
-  "ellipsis-horizontal-circle",
+const tabs = [
+  ["Home", "home", 0],
+  ["Favorites", "heart", 5],
+  ["Library", "albums", 2],
 ] as const;
 function Shell() {
   const [tab, select] = useState(0),
@@ -125,7 +122,7 @@ function Shell() {
     <View style={S.body}>
       {(e || file || downloads) && (
         <View style={{ position: "absolute", top: 8, left: 12, zIndex: 10 }}>
-          <Button label="Back" icon="chevron-back" on={back} />
+          <Round icon="chevron-back" label="Back" on={back} />
         </View>
       )}
       <View style={{ flex: 1, paddingTop: file || downloads ? 54 : 0 }}>
@@ -136,70 +133,100 @@ function Shell() {
         ) : downloads ? (
           <Downloads play={play} />
         ) : tab === 0 ? (
-          <Home open={open} />
+          <Home
+            open={open}
+            settings={() => select(4)}
+            downloads={() => show(true)}
+            manga={() => select(3)}
+          />
         ) : tab === 1 ? (
-          <Search open={open} />
+          <Search open={open} close={back} />
         ) : tab === 2 ? (
-          <Library open={open} />
+          <Library
+            open={open}
+            manga={() => select(3)}
+            downloads={() => show(true)}
+            settings={() => select(4)}
+          />
+        ) : tab === 5 ? (
+          <Favorites open={open} />
         ) : tab === 3 ? (
           <Manga />
         ) : (
           <More key={scope()} downloads={() => show(true)} />
         )}
       </View>
-      {!file && (
-        <PlatformBlurView
+      {!file && (tab !== 1 || e || downloads) && (
+        <View
           style={{
             position: "absolute",
-            bottom: 9,
-            left: 12,
-            right: 12,
-            borderRadius: 34,
+            bottom: 10,
+            left: 20,
+            right: 20,
             flexDirection: "row",
-            padding: 6,
-            borderColor: "#ffffff25",
-            borderWidth: 1,
+            alignItems: "center",
+            gap: 9,
           }}
         >
-          {tabs.map((name, i) => {
-            const active = i === tab && !e && !downloads;
-            return (
+          <PlatformBlurView
+            style={{
+              flex: 1,
+              flexDirection: "row",
+              borderRadius: 40,
+              padding: 4,
+              borderWidth: 1,
+              borderColor: "#ffffff24",
+              backgroundColor: "#28282bee",
+            }}
+          >
+            {tabs.map(([name, icon, i]) => (
               <Pressable
                 key={name}
                 accessibilityRole="tab"
-                accessibilityState={{ selected: active }}
+                accessibilityState={{ selected: tab === i }}
                 onPress={() => {
                   select(i);
                   set([]);
                   show(false);
                 }}
                 style={{
-                  alignItems: "center",
                   flex: 1,
-                  gap: 3,
-                  paddingVertical: 7,
-                  backgroundColor: active ? "#ffffff15" : "transparent",
-                  borderRadius: 27,
+                  alignItems: "center",
+                  justifyContent: "center",
+                  gap: 2,
+                  height: 53,
+                  borderRadius: 32,
+                  backgroundColor: tab === i ? "#101013" : "transparent",
                 }}
               >
                 <Ionicons
-                  name={icons[i]}
-                  size={22}
-                  color={active ? "#bc78ff" : "white"}
+                  name={icon}
+                  size={24}
+                  color={tab === i ? "#ad46ff" : "white"}
                 />
                 <Text
                   style={{
-                    color: active ? "#d8aeff" : "white",
-                    fontSize: 11,
                     fontWeight: "600",
+                    color: tab === i ? "#ad46ff" : "white",
+                    fontSize: 11,
                   }}
                 >
                   {name}
                 </Text>
               </Pressable>
-            );
-          })}
-        </PlatformBlurView>
+            ))}
+          </PlatformBlurView>
+          <Round
+            icon="search"
+            label="Search"
+            size={62}
+            on={() => {
+              select(1);
+              show(false);
+              set([]);
+            }}
+          />
+        </View>
       )}
     </View>
   );

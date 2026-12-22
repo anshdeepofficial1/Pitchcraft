@@ -1,3 +1,5 @@
+import { Bar, Round } from "./ui";
+import { Pressable as Row } from "react-native";
 import { Extensions } from "./Extensions";
 import { hasPush, enablePush, inbox } from "./notifications";
 import { useState } from "react";
@@ -232,7 +234,7 @@ export function More({ downloads }: { downloads: () => void }) {
   }
   return (
     <ScrollView contentContainerStyle={S.pad}>
-      <Text style={S.head}>More</Text>
+      <Bar title="Settings" />
       <View style={S.panel}>
         <Text style={S.h}>
           {s ? s.name + " • " + s.service : "Local profile"}
@@ -254,24 +256,39 @@ export function More({ downloads }: { downloads: () => void }) {
           </>
         )}
       </View>
-      <Button label="Downloads" icon="cloud-download-outline" on={downloads} />
-      {[
-        "Extensions",
-        "Playback",
-        "Inbox",
-        "News",
-        "Feedback",
-        "Backup",
-        "Security",
-        "About",
-      ].map((n) => (
-        <Button
-          key={n}
-          label={n}
-          active={panel === n}
-          on={() => set(panel === n ? "" : n)}
-        />
-      ))}
+      <View style={[S.panel, { paddingVertical: 0, gap: 0 }]}>
+        {[
+          "Downloads",
+          "Extensions",
+          "Playback",
+          "Inbox",
+          "News",
+          "Feedback",
+          "Backup",
+          "Security",
+          "About",
+        ].map((n) => (
+          <Row
+            key={n}
+            style={[
+              S.row,
+              {
+                borderBottomWidth: 0.5,
+                borderColor: "#ffffff22",
+                paddingVertical: 14,
+              },
+            ]}
+            onPress={() =>
+              n === "Downloads" ? downloads() : set(panel === n ? "" : n)
+            }
+          >
+            <Text style={[S.text, { flex: 1 }]}>{n}</Text>
+            <Text style={{ color: "#aaa", fontSize: 18 }}>
+              {panel === n ? "⌄" : "›"}
+            </Text>
+          </Row>
+        ))}
+      </View>
       {panel === "Playback" && <Preferences />}
       {panel === "Extensions" && <Extensions />}
       {panel === "News" && <News />}

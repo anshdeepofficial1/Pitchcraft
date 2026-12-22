@@ -15,20 +15,20 @@ import { Ionicons } from "@expo/vector-icons";
 import Poster from "../components/Poster";
 import type { Entry } from "./model";
 export const S = StyleSheet.create({
-  body: { backgroundColor: "#08080b", flex: 1 },
+  body: { backgroundColor: "#000", flex: 1 },
   pad: { padding: 16, gap: 15, paddingBottom: 105 },
   head: {
-    fontSize: 29,
+    fontSize: 23,
     color: "white",
     fontWeight: "800",
     letterSpacing: -0.7,
   },
-  h: { fontSize: 19, fontWeight: "700", color: "#fafafa" },
+  h: { fontSize: 18, fontWeight: "700", color: "#fafafa" },
   text: { fontSize: 15, color: "#f4f4f6", lineHeight: 21 },
   muted: { color: "#a9a9b5", fontSize: 13, lineHeight: 19 },
   row: { flexDirection: "row", alignItems: "center", gap: 10 },
   wrap: { flexDirection: "row", flexWrap: "wrap", gap: 8 },
-  panel: { backgroundColor: "#19191f", borderRadius: 18, padding: 15, gap: 12 },
+  panel: { backgroundColor: "#19191f", borderRadius: 13, padding: 14, gap: 12 },
   input: {
     backgroundColor: "#222229",
     color: "white",
@@ -158,26 +158,26 @@ export function Shelf({
 }) {
   if (!items.length) return null;
   return (
-    <View style={{ gap: 10 }}>
+    <View style={{ gap: 10, marginBottom: 8 }}>
       <Text style={S.h}>{title}</Text>
       <FlatList
         data={items}
+        style={{ marginHorizontal: -16 }}
+        contentContainerStyle={{ paddingHorizontal: 16 }}
         horizontal
         showsHorizontalScrollIndicator={false}
         keyExtractor={(x) => String(x.id)}
         renderItem={({ item }) => (
           <Pressable
             onPress={() => open(item)}
-            style={{ width: 123, marginRight: 10, gap: 5 }}
+            style={{ width: 112, marginRight: 10, gap: 5 }}
           >
             <Poster url={item.cover} id={String(item.id)} />
             <Text numberOfLines={1} style={S.text}>
               {item.title}
             </Text>
             <Text style={S.muted}>
-              {[item.year, item.rating && "★ " + item.rating / 10]
-                .filter(Boolean)
-                .join("   ")}
+              {[item.year].filter(Boolean).join("   ")}
             </Text>
           </Pressable>
         )}
@@ -217,5 +217,70 @@ export function Wait({
     </View>
   ) : (
     <ActivityIndicator color="#b775fc" style={{ margin: 32 }} />
+  );
+}
+
+export function Round({
+  icon,
+  label,
+  on,
+  size = 42,
+  active = false,
+}: {
+  icon: keyof typeof Ionicons.glyphMap;
+  label: string;
+  on: () => unknown;
+  size?: number;
+  active?: boolean;
+}) {
+  return (
+    <Pressable
+      accessibilityLabel={label}
+      accessibilityRole="button"
+      onPress={() => {
+        Promise.resolve().then(on).catch(warn);
+      }}
+      style={{
+        width: size,
+        height: size,
+        borderRadius: size / 2,
+        backgroundColor: "#28282bdf",
+        borderWidth: 1,
+        borderColor: "#ffffff1f",
+        alignItems: "center",
+        justifyContent: "center",
+      }}
+    >
+      <Ionicons
+        name={icon}
+        color={active ? "#ae48ff" : "white"}
+        size={size > 50 ? 26 : 21}
+      />
+    </Pressable>
+  );
+}
+export function Bar({
+  title,
+  left,
+  right,
+}: {
+  title: string;
+  left?: React.ReactNode;
+  right?: React.ReactNode;
+}) {
+  return (
+    <View
+      style={{ height: 48, justifyContent: "center", alignItems: "center" }}
+    >
+      <Text style={{ fontWeight: "600", fontSize: 17, color: "white" }}>
+        {title}
+      </Text>
+      <View style={{ position: "absolute", left: 0 }}>{left}</View>
+      <View
+        style={{ position: "absolute", right: 0, flexDirection: "row", gap: 5 }}
+      >
+        {right}
+      </View>
+    </View>
   );
 }
