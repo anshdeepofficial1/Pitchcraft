@@ -4,6 +4,12 @@
     "slug": "anidash-streamyfin",
     "version": "5.0.0",
     "orientation": "default",
+    "backgroundColor": "#000000",
+    "splash": {
+      "backgroundColor": "#000000",
+      "image": "./assets/icon.png",
+      "resizeMode": "contain"
+    },
     "icon": "./assets/icon.png",
     "scheme": ["anidash", "shonenx"],
     "userInterfaceStyle": "dark",

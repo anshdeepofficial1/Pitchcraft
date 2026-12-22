@@ -59,7 +59,7 @@ const full =
   base +
   " description(asHtml:false) trailer{id site} relations{nodes{" +
   base +
-  "}} characters(perPage:12,sort:ROLE){nodes{name{full}}}";
+  "}} status countryOfOrigin characters(perPage:12,sort:ROLE){nodes{name{full}} edges{node{name{full}} voiceActors(language:JAPANESE){name{full} image{large}}}}";
 export async function home(): Promise<Record<string, Entry[]>> {
   const group = (sort: string, filter = "") =>
     "Page(perPage:18){media(type:ANIME,isAdult:false,sort:" +
@@ -279,7 +279,13 @@ export async function manga(term: string) {
       ".256.jpg",
   })) as Comic[];
 }
-export type Comic = { id: string; title: string; cover: string };
+export type Comic = {
+  engine?: string;
+  link?: string;
+  id: string;
+  title: string;
+  cover: string;
+};
 export async function chapters(id: string, lang: string, page: number) {
   return (
     await request(

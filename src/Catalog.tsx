@@ -1,3 +1,4 @@
+import { artwork } from "./art";
 import { Ionicons } from "@expo/vector-icons";
 import { Round, Bar, warn } from "./ui";
 import { read, write, scope } from "./store";
@@ -540,69 +541,59 @@ export function Detail({
   const { width } = useWindowDimensions();
   const r = resume(m),
     progress = r.ep === ep && r.dur ? r.sec / r.dur : 0;
+  const art = useLoad(() => artwork(item), String(item.id)).data;
+  const season = art?.seasons.find((s) => s.first <= ep && ep <= s.last);
+  const still = art?.rows.find((row) => row.ep === ep);
+  const meta = art?.meta;
+  const trailer = e.trailer || meta?.trailers?.[0]?.source;
+  const [broken, failImage] = useState("");
+  const [noLogo, failLogo] = useState(false);
+  const [allEpisodes, toggleList] = useState(false);
+  const poster = season?.image || still?.image || meta?.poster;
+  const selectEpisode = (n: number) => {
+    choose(n);
+    set(Math.floor((n - 1) / 100));
+  };
+  const jump = async () => play(await episodeVideo(e, ep));
   const chip = {
-    backgroundColor: "#ffffff1f",
-    borderRadius: 14,
+    color: "#ddd",
+    paddingHorizontal: 8,
     paddingVertical: 4,
-    paddingHorizontal: 10,
-    color: "white",
+    borderWidth: 1,
+    borderColor: "#555",
+    borderRadius: 6,
     fontSize: 13,
   };
   return (
-    <ScrollView contentContainerStyle={{ paddingBottom: 105 }}>
+    <ScrollView contentContainerStyle={{ paddingBottom: 112 }}>
       <View
         style={{
-          width: "100%",
-          height: Math.min(width * 1.15, 535),
+          height: Math.min(width * 1.31, 610),
           justifyContent: "flex-end",
+          alignItems: "center",
         }}
       >
         <Image
-          source={e.cover || e.hero}
+          source={poster && broken !== poster ? poster : e.cover || e.hero}
+          onError={() => failImage(poster)}
+          transition={200}
           contentPosition="top"
           style={{ position: "absolute", inset: 0 }}
         />
         <LinearGradient
-          colors={["#0006", "transparent", "#0001", "#000"]}
-          locations={[0, 0.25, 0.48, 1]}
+          colors={["#0006", "transparent", "#0000", "#000"]}
+          locations={[0, 0.2, 0.54, 1]}
           style={{ position: "absolute", inset: 0 }}
         />
         <View
           style={{
             position: "absolute",
-            right: 14,
+            right: 12,
             top: 8,
             flexDirection: "row",
-            alignItems: "center",
-            backgroundColor: "#161618ae",
-            borderRadius: 32,
+            gap: 6,
           }}
         >
-          <Round
-            icon="share-outline"
-            label="Share"
-            on={() =>
-              Share.share({
-                message:
-                  e.title +
-                  " " +
-                  (e.id > 0
-                    ? "https://anilist.co/anime/" + e.id
-                    : "https://myanimelist.net/anime/" + e.mal),
-              })
-            }
-          />
-          <Round
-            icon="download-outline"
-            label="Video options"
-            on={() => expand(!expanded)}
-          />
-          <Round
-            icon={mark ? "checkmark-circle" : "add-circle-outline"}
-            active={!!mark}
-            label="Library"
-            on={() => (mark ? expand(!expanded) : update({}))}
-          />
           <Round
             icon={liked ? "heart" : "heart-outline"}
             active={liked}
@@ -615,92 +606,111 @@ export function Detail({
               setFav(next);
             }}
           />
+          <Round
+            icon={mark ? "checkmark" : "add"}
+            label="Library"
+            on={() => (mark ? expand(!expanded) : update({}))}
+          />
         </View>
-        <View style={[S.wrap, { paddingHorizontal: 16 }]}>
-          {[
-            e.format,
-            e.rating ? "⭐ " + e.rating / 10 : null,
-            e.total ? e.total + " episodes" : null,
-          ]
+        {meta?.logo && !noLogo ? (
+          <Image
+            source={meta.logo}
+            accessibilityLabel={e.title}
+            contentFit="contain"
+            onError={() => failLogo(true)}
+            style={{ width: "62%", height: 96 }}
+          />
+        ) : (
+          <Text
+            style={[
+              S.head,
+              { fontSize: 31, textAlign: "center", paddingHorizontal: 16 },
+            ]}
+          >
+            {e.title}
+          </Text>
+        )}
+        <Text style={[S.muted, { marginTop: 10, fontSize: 15 }]}>
+          {e.genres?.slice(0, 3).join(" • ")}
+        </Text>
+      </View>
+      <View style={[S.pad, { paddingBottom: 12 }]}>
+        <View style={S.row}>
+          <Pressable
+            onPress={() => jump().catch(warn)}
+            style={{
+              backgroundColor: "#f6f6f8",
+              flex: 1,
+              borderRadius: 32,
+              height: 52,
+              overflow: "hidden",
+              alignItems: "center",
+              justifyContent: "center",
+              gap: 9,
+              flexDirection: "row",
+            }}
+          >
+            <Ionicons name="play" size={22} />
+            <Text style={{ color: "#111", fontWeight: "700" }}>
+              {progress
+                ? "Resume E" + ep
+                : ep === 1
+                  ? "Play on AniDash"
+                  : "Play episode " + ep}
+            </Text>
+          </Pressable>
+          <Round
+            size={51}
+            icon="cloud-download-outline"
+            label="Downloads and imports"
+            on={() => expand(!expanded)}
+          />
+          <Round
+            size={51}
+            icon="ellipsis-horizontal"
+            label="More options"
+            on={() => expand(!expanded)}
+          />
+        </View>
+        <View style={S.wrap}>
+          <Text style={S.h}>{meta?.releaseInfo || e.year}</Text>
+          <Text style={S.h}>
+            {still?.runtime ? still.runtime + "m" : meta?.runtime || ""}
+          </Text>
+          {meta?.imdbRating && /^tt\d+$/.test(art?.imdb || "") ? (
+            <Pressable
+              onPress={() =>
+                Linking.openURL("https://www.imdb.com/title/" + art?.imdb + "/")
+              }
+              style={S.row}
+            >
+              <Text
+                style={{
+                  fontSize: 12,
+                  fontWeight: "900",
+                  color: "#111",
+                  backgroundColor: "#f5c518",
+                  paddingHorizontal: 4,
+                  borderRadius: 3,
+                }}
+              >
+                IMDb
+              </Text>
+              <Text style={[S.h, { color: "#f5c518" }]}>{meta.imdbRating}</Text>
+            </Pressable>
+          ) : (
+            !!e.rating && <Text style={S.text}>AniList {e.rating}%</Text>
+          )}
+        </View>
+        <View style={S.wrap}>
+          {[e.format, season?.title, v ? "Offline" : null]
             .filter(Boolean)
             .map((x) => (
-              <Text key={x} style={chip}>
+              <Text style={chip} key={x}>
                 {x}
               </Text>
             ))}
         </View>
-      </View>
-      <View style={[S.pad, { gap: 10, paddingBottom: 10 }]}>
-        <Text style={S.head}>{e.title}</Text>
-        {!!e.year && <Text style={S.muted}>{e.year}</Text>}
-        <View style={S.wrap}>
-          {e.genres?.slice(0, 4).map((g) => (
-            <Text key={g} style={chip}>
-              {g}
-            </Text>
-          ))}
-        </View>
-        <View style={[S.row, { marginVertical: 8 }]}>
-          <Pressable
-            accessibilityRole="button"
-            onPress={() => episodeVideo(e, ep).then(play).catch(warn)}
-            style={{
-              height: 49,
-              borderRadius: 30,
-              flex: 1,
-              backgroundColor: "#e6d278",
-              overflow: "hidden",
-              flexDirection: "row",
-              gap: 8,
-              alignItems: "center",
-              justifyContent: "center",
-            }}
-          >
-            <View
-              style={{
-                position: "absolute",
-                left: 0,
-                top: 0,
-                bottom: 0,
-                backgroundColor: "#ffed97",
-                width: (progress * 100 + "%") as `${number}%`,
-              }}
-            />
-            <Text style={{ fontSize: 15, fontWeight: "700", color: "#111" }}>
-              {progress
-                ? Math.ceil((r.dur - r.sec) / 60) + " min left"
-                : "Play episode " + ep}
-            </Text>
-            <Ionicons name="play-circle" size={22} />
-          </Pressable>
-          <Pressable
-            accessibilityLabel="Episode and tracker options"
-            onPress={() => expand(!expanded)}
-            style={{
-              width: 49,
-              height: 49,
-              borderRadius: 30,
-              backgroundColor: "#b2a362",
-              justifyContent: "center",
-              alignItems: "center",
-            }}
-          >
-            <Ionicons name="list" size={25} />
-          </Pressable>
-        </View>
-        <Text style={S.h}>Video</Text>
-        <View style={S.wrap}>
-          <Text style={chip}>Episode {ep}</Text>
-          <Text style={chip}>{v ? "Downloaded" : "Online"}</Text>
-          <Text style={chip}>
-            {session?.service || "Local"} · {m.count} / {e.total || "?"}
-          </Text>
-        </View>
-        <Pressable onPress={() => expand(!expanded)}>
-          <Text style={{ color: "#b353ff", paddingVertical: 5 }}>
-            {expanded ? "Hide details" : "More details"}
-          </Text>
-        </Pressable>
         {expanded && (
           <>
             <Button
@@ -795,6 +805,195 @@ export function Detail({
           </>
         )}
         {e.description && <OverviewText text={e.description} />}
+        {e.voices?.length ? (
+          <>
+            <Text style={S.h}>Cast</Text>
+            <ScrollView horizontal showsHorizontalScrollIndicator={false}>
+              {e.voices.map((x, i) => (
+                <View key={i} style={{ width: 94, marginRight: 8, gap: 4 }}>
+                  <Image
+                    source={x.image}
+                    style={{
+                      width: 80,
+                      height: 80,
+                      borderRadius: 40,
+                      marginBottom: 5,
+                    }}
+                  />
+                  <Text numberOfLines={1} style={S.text}>
+                    {x.name}
+                  </Text>
+                  <Text style={S.muted} numberOfLines={1}>
+                    {x.role}
+                  </Text>
+                </View>
+              ))}
+            </ScrollView>
+          </>
+        ) : null}
+        {trailer && /^[\w-]{11}$/.test(trailer) && (
+          <>
+            <Text style={S.h}>Trailers</Text>
+            <Pressable
+              onPress={() =>
+                Linking.openURL("https://www.youtube.com/watch?v=" + trailer)
+              }
+            >
+              <Image
+                source={"https://i.ytimg.com/vi/" + trailer + "/hqdefault.jpg"}
+                style={{ width: 205, aspectRatio: 16 / 9, borderRadius: 12 }}
+              />
+              <Text style={S.text}>Trailer</Text>
+            </Pressable>
+          </>
+        )}
+        {season && art && (
+          <>
+            <Text style={S.h}>Seasons</Text>
+            <FlatList
+              horizontal
+              showsHorizontalScrollIndicator={false}
+              data={art.seasons}
+              keyExtractor={(s) => String(s.n)}
+              getItemLayout={(_, i) => ({
+                length: 116,
+                offset: i * 116,
+                index: i,
+              })}
+              initialScrollIndex={art.seasons.indexOf(season)}
+              renderItem={({ item: s }) => (
+                <Pressable
+                  onPress={() => selectEpisode(s.first)}
+                  style={{ width: 104, marginRight: 12, gap: 7 }}
+                >
+                  <Image
+                    source={
+                      s.image ||
+                      art.rows.find((x) => x.ep === s.first)?.image ||
+                      e.cover
+                    }
+                    style={{
+                      width: 104,
+                      height: 156,
+                      borderRadius: 10,
+                      borderWidth: s === season ? 2 : 0,
+                      borderColor: "white",
+                    }}
+                  />
+                  <Text
+                    style={[
+                      S.text,
+                      {
+                        color: s === season ? "white" : "#999",
+                        textAlign: "center",
+                        fontWeight: "600",
+                      },
+                    ]}
+                  >
+                    Season {s.n}
+                  </Text>
+                </Pressable>
+              )}
+            />
+            <Text style={S.h}>Season {season.n}</Text>
+            <FlatList
+              key={season.n}
+              data={art.rows.filter(
+                (x) => x.ep >= season.first && x.ep <= season.last,
+              )}
+              horizontal
+              showsHorizontalScrollIndicator={false}
+              initialScrollIndex={Math.max(
+                0,
+                art.rows.filter((x) => x.ep >= season.first && x.ep < ep)
+                  .length,
+              )}
+              getItemLayout={(_, i) => ({
+                length: width * 0.73 + 12,
+                offset: i * (width * 0.73 + 12),
+                index: i,
+              })}
+              keyExtractor={(x) => String(x.ep)}
+              renderItem={({ item: x }) => (
+                <Pressable
+                  accessibilityLabel={"Episode " + x.ep}
+                  onPress={() => selectEpisode(x.ep)}
+                  style={{
+                    width: width * 0.73,
+                    height: 191,
+                    borderRadius: 15,
+                    overflow: "hidden",
+                    marginRight: 12,
+                    borderWidth: 1,
+                    borderColor: x.ep === ep ? "white" : "#333",
+                  }}
+                >
+                  <Image
+                    source={x.image || season.image}
+                    style={{ position: "absolute", inset: 0 }}
+                  />
+                  <LinearGradient
+                    colors={["#0000", "#0009", "#000e"]}
+                    style={{
+                      flex: 1,
+                      justifyContent: "flex-end",
+                      padding: 11,
+                      gap: 5,
+                    }}
+                  >
+                    <Text style={{ color: "white", fontSize: 12 }}>
+                      S{season.n} E{x.ep - season.first + 1} · #{x.ep}{" "}
+                      {m.count >= x.ep ? " ✓" : ""}
+                    </Text>
+                    <Text style={[S.h, { fontSize: 15 }]} numberOfLines={2}>
+                      {x.title || "Episode " + x.ep}
+                    </Text>
+                    <Text
+                      style={{ color: "#ddd", fontSize: 12 }}
+                      numberOfLines={2}
+                    >
+                      {x.summary}
+                    </Text>
+                    <Text style={S.muted}>
+                      {[x.runtime && x.runtime + "m", x.date]
+                        .filter(Boolean)
+                        .join("      ")}
+                    </Text>
+                  </LinearGradient>
+                </Pressable>
+              )}
+            />
+            <Text style={S.h}>Show Details</Text>
+            {[
+              ["Status", meta?.status || e.status],
+              ["Release Info", meta?.releaseInfo || e.year],
+              [
+                "Runtime",
+                meta?.runtime || (still?.runtime ? still.runtime + "m" : null),
+              ],
+              ["Origin Country", e.origin || meta?.country],
+              ["Episodes", e.total || art.rows.length],
+            ].map(([k, v]) =>
+              v ? (
+                <View
+                  key={k}
+                  style={[
+                    S.row,
+                    {
+                      justifyContent: "space-between",
+                      borderBottomWidth: 1,
+                      borderColor: "#222",
+                      paddingBottom: 12,
+                    },
+                  ]}
+                >
+                  <Text style={S.muted}>{k}</Text>
+                  <Text style={S.text}>{v}</Text>
+                </View>
+              ) : null,
+            )}
+          </>
+        )}
         {e.mal && arcs[e.mal] && (
           <>
             <Text style={S.h}>Story arcs</Text>
@@ -817,92 +1016,103 @@ export function Detail({
             </ScrollView>
           </>
         )}
-        <Text style={S.h}>Episodes</Text>
-        <View style={S.wrap}>
-          <Button
-            label={hide ? "Show fillers" : "Hide fillers"}
-            on={() => toggle(!hide)}
-          />
-          <Button
-            label={"Watched through " + ep}
-            on={() =>
-              update({
-                count: ep,
-                status: ep === e.total ? "COMPLETED" : "CURRENT",
-              })
-            }
-          />
-        </View>
-        <Choice
-          options={Array.from(
-            {
-              length: Math.max(
-                1,
-                Math.ceil((released || eps.length) / 100),
-                page + 1 + (eps.length === 100 && !e.total ? 1 : 0),
-              ),
-            },
-            (_, i) =>
-              String(1 + i * 100) +
-              "–" +
-              Math.min((i + 1) * 100, e.total || Infinity),
-          )}
-          value={
-            String(page * 100 + 1) +
-            "–" +
-            Math.min((page + 1) * 100, e.total || Infinity)
+        <Button
+          label={
+            allEpisodes
+              ? "Close episode list"
+              : "All episodes and filler controls"
           }
-          set={(s) => set(Math.floor(Number(s.split("–")[0]) / 100))}
+          on={() => toggleList(!allEpisodes)}
         />
-        {a.error && (
-          <Text style={S.muted}>
-            Episode titles and filler labels unavailable. Showing known episode
-            numbers.
-          </Text>
-        )}
-        {!a.data && !a.error && !eps.length && <Wait state={a} />}
-        {eps
-          .filter((x) => !hide || !x.filler)
-          .map((x) => (
-            <Pressable
-              key={x.mal_id}
-              style={[S.panel, x.mal_id === ep && S.purple]}
-              onPress={() => {
-                choose(x.mal_id);
-                const file = videos.find((f) => f.ep === x.mal_id);
-                Alert.alert("Episode " + x.mal_id, x.title, [
-                  { text: "Close" },
-                  {
-                    text: "Mark watched",
-                    onPress: () =>
-                      update({
-                        count: Math.max(m.count, x.mal_id),
-                        status:
-                          Math.max(m.count, x.mal_id) === e.total
-                            ? "COMPLETED"
-                            : "CURRENT",
-                      }),
-                  },
-                  {
-                    text: "Play",
-                    onPress: () =>
-                      file
-                        ? play(file)
-                        : episodeVideo(e, x.mal_id)
-                            .then((f) => f && play(f))
-                            .catch((err) => Alert.alert(String(err))),
-                  },
-                ]);
-              }}
-            >
-              <Text style={S.text}>
-                {m.count >= x.mal_id ? "✓ " : ""}
-                {x.mal_id} {x.title}{" "}
-                {x.filler ? " • Filler" : x.recap ? " • Recap" : ""}
+        {(allEpisodes || !season) && (
+          <>
+            <View style={S.wrap}>
+              <Button
+                label={hide ? "Show fillers" : "Hide fillers"}
+                on={() => toggle(!hide)}
+              />
+              <Button
+                label={"Watched through " + ep}
+                on={() =>
+                  update({
+                    count: ep,
+                    status: ep === e.total ? "COMPLETED" : "CURRENT",
+                  })
+                }
+              />
+            </View>
+            <Choice
+              options={Array.from(
+                {
+                  length: Math.max(
+                    1,
+                    Math.ceil((released || eps.length) / 100),
+                    page + 1 + (eps.length === 100 && !e.total ? 1 : 0),
+                  ),
+                },
+                (_, i) =>
+                  String(1 + i * 100) +
+                  "–" +
+                  Math.min((i + 1) * 100, e.total || Infinity),
+              )}
+              value={
+                String(page * 100 + 1) +
+                "–" +
+                Math.min((page + 1) * 100, e.total || Infinity)
+              }
+              set={(s) => set(Math.floor(Number(s.split("–")[0]) / 100))}
+            />
+            {a.error && (
+              <Text style={S.muted}>
+                Episode titles and filler labels unavailable. Showing known
+                episode numbers.
               </Text>
-            </Pressable>
-          ))}
-        {e.cast?.length ? (
+            )}
+            {!a.data && !a.error && !eps.length && <Wait state={a} />}
+            {eps
+              .filter((x) => !hide || !x.filler)
+              .map((x) => (
+                <Pressable
+                  key={x.mal_id}
+                  style={[S.panel, x.mal_id === ep && S.purple]}
+                  onPress={() => {
+                    choose(x.mal_id);
+                    const file = videos.find((f) => f.ep === x.mal_id);
+                    Alert.alert("Episode " + x.mal_id, x.title, [
+                      { text: "Close" },
+                      {
+                        text: "Mark watched",
+                        onPress: () =>
+                          update({
+                            count: Math.max(m.count, x.mal_id),
+                            status:
+                              Math.max(m.count, x.mal_id) === e.total
+                                ? "COMPLETED"
+                                : "CURRENT",
+                          }),
+                      },
+                      {
+                        text: "Play",
+                        onPress: () =>
+                          file
+                            ? play(file)
+                            : episodeVideo(e, x.mal_id)
+                                .then((f) => f && play(f))
+                                .catch((err) => Alert.alert(String(err))),
+                      },
+                    ]);
+                  }}
+                >
+                  <Text style={S.text}>
+                    {m.count >= x.mal_id ? "✓ " : ""}
+                    {x.mal_id} {x.title}{" "}
+                    {x.filler ? " • Filler" : x.recap ? " • Recap" : ""}
+                  </Text>
+                </Pressable>
+              ))}
+          </>
+        )}{" "}
+        {!e.voices?.length && e.cast?.length ? (
           <Text style={S.text}>Characters · {e.cast.join(" • ")}</Text>
         ) : null}
         <Shelf title="Related titles" items={e.related || []} open={open} />

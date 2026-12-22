@@ -1,3 +1,12 @@
+import {
+  engines,
+  uid,
+  chosen,
+  useSource,
+  execute,
+  type Installed,
+} from "./runtime";
+import { warn } from "./ui";
 import { device } from "./device";
 import { File, Paths } from "expo-file-system";
 import { randomUUID } from "expo-crypto";
@@ -14,6 +23,7 @@ type Source = {
   kind: string;
   link: string;
   pkg?: string;
+  meta?: any;
 };
 type Repo = { url: string; items: Source[] };
 export function Extensions() {
@@ -21,6 +31,7 @@ export function Extensions() {
   const [addons, update] = useState(() => read<Addon[]>(key + "-streams", []));
   const [selected, select] = useState(() => read<string>(key + "-active", ""));
   function activate(url: string) {
+    useSource(undefined, "Anime");
     write(key + "-active", url);
     select(url);
   }
@@ -64,6 +75,7 @@ export function Extensions() {
           );
           return {
             title: x.name,
+            meta: x.sourceCodeUrl ? x : undefined,
             pkg:
               x.apk && typeof x.pkg === "string" && link.origin === u.origin
                 ? x.pkg
@@ -118,6 +130,85 @@ export function Extensions() {
       toggle(false);
     }
   }
+  const [installed, show] = useState(engines);
+  const [limit, more] = useState(30);
+  const current = (kind: string) =>
+    read<string>(scope() + "-source-" + kind, "");
+  const [active, refresh] = useState(0);
+  function save(list: Installed[]) {
+    write(scope() + "-engines", list);
+    show(list);
+  }
+  async function enable(x: Source) {
+    toggle(true);
+    try {
+      let list: Installed[] = [];
+      if (x.pkg) {
+        const version = (
+          await device.source(x.pkg, JSON.stringify({ op: "inspect" }))
+        )[0].version;
+        const sources = await device.source(
+          x.pkg,
+          JSON.stringify({ op: "sources", manga: x.kind === "Manga", version }),
+        );
+        list = sources.map((r) => ({
+          id: r.id,
+          title: r.name,
+          version,
+          pkg: x.pkg,
+          lang: r.lang,
+          kind: x.kind,
+        }));
+      } else {
+        const response = await fetch(x.link);
+        if (!response.ok || !(response.url || x.link).startsWith("https://"))
+          throw Error("Could not fetch extension");
+        const script = await response.text();
+        if (
+          script.length > 1000000 ||
+          !script.includes("DefaultExtension") ||
+          !script.includes("MProvider")
+        )
+          throw Error(
+            "Only Mangayomi JavaScript MProvider sources are supported",
+          );
+        list = [
+          {
+            id: String(x.meta.id),
+            title: x.title,
+            kind: x.kind,
+            lang: x.lang,
+            meta: x.meta,
+            version: x.version,
+            script,
+          },
+        ];
+      }
+      save([
+        ...list,
+        ...installed.filter((a) => !list.some((b) => uid(a) === uid(b))),
+      ]);
+      Alert.alert(
+        "Extension added",
+        "Choose it in Installed sources to use it.",
+      );
+    } finally {
+      toggle(false);
+    }
+  }
+  function trust(x: Source) {
+    Alert.alert(
+      "Enable trusted extension?",
+      (x.pkg || x.link) +
+        (x.pkg
+          ? "\nNative code runs with AniDash app access. Enable only publishers you trust."
+          : "\nScripts can send search and playback requests to external sites."),
+      [
+        { text: "Cancel" },
+        { text: "Enable", onPress: () => void enable(x).catch(warn) },
+      ],
+    );
+  }
   const all = repos.flatMap((r) => r.items);
   const found = all.filter(
     (i) =>
@@ -129,8 +220,74 @@ export function Extensions() {
     <View style={S.panel}>
       <Text style={S.h}>Extensions</Text>
       <Text style={S.muted}>
-        Install an HTTPS Stremio manifest for direct playback. Android handles APK installation. Aniyomi APK and Mangayomi script playback are unavailable in this preview.
+        Automatic playback includes three built-in sources. Add a trusted
+        repository or select an installed source below.
       </Text>
+      <Text style={S.h}>Installed sources</Text>
+      {installed.map((s) => (
+        <View key={uid(s)} style={S.wrap}>
+          <Button
+            active={current(s.kind) === uid(s)}
+            label={s.title + " · " + s.lang + " · " + s.kind}
+            on={() => {
+              useSource(s, s.kind);
+              if (s.kind === "Anime") select("");
+              refresh(active + 1);
+            }}
+          />
+          <Button
+            label="Test search"
+            on={async () => {
+              const data = await execute(s, "search", "One Piece");
+              Alert.alert(
+                s.title,
+                data.length +
+                  " results" +
+                  (data[0]?.name ? " · " + data[0].name : ""),
+              );
+            }}
+          />
+          <Button
+            label="Remove"
+            on={() => {
+              if (current(s.kind) === uid(s)) useSource(undefined, s.kind);
+              save(installed.filter((i) => i !== s));
+            }}
+          />
+        </View>
+      ))}
+      <Button
+        label="Use MangaDex"
+        active={!current("Manga")}
+        on={() => {
+          useSource(undefined, "Manga");
+          refresh(active + 1);
+        }}
+      />
+      <Text style={S.h}>Repositories</Text>
+      <View style={S.wrap}>
+        {Object.entries({
+          Aniyomi:
+            "https://raw.githubusercontent.com/msrofficial/anime-repo/repo/index.min.json",
+          Mangayomi:
+            "https://raw.githubusercontent.com/Mallyd11/mangayomi-anime-extensions/main/anime_index.json",
+          Manga:
+            "https://raw.githubusercontent.com/keiyoushi/extensions/repo/index.min.json",
+          "Kohi-den":
+            "https://kohiden.xyz/Kohi-den/extensions/raw/branch/main/index.min.json",
+          Yuzono:
+            "https://raw.githubusercontent.com/yuzono/anime-repo/repo/index.min.json",
+          Secozzi:
+            "https://raw.githubusercontent.com/Secozzi/aniyomi-extensions/refs/heads/repo/index.min.json",
+        }).map(([label, url]) => (
+          <Button
+            key={label}
+            label={label}
+            disabled={busy}
+            on={() => add(url)}
+          />
+        ))}
+      </View>
       <Field
         value={url}
         set={edit}
@@ -142,9 +299,12 @@ export function Extensions() {
         on={() => add(url)}
       />
       <Button
-        active={!selected}
+        active={!selected && !current("Anime")}
         label="Automatic playback"
-        on={() => activate("")}
+        on={() => {
+          activate("");
+          refresh(active + 1);
+        }}
       />
       {addons.map((a) => (
         <View key={a.url} style={S.wrap}>
@@ -189,7 +349,7 @@ export function Extensions() {
         set={language}
       />
       <Text style={S.muted}>{found.length} matches</Text>
-      {found.slice(0, 100).map((x, i) => (
+      {found.slice(0, limit).map((x, i) => (
         <View key={i}>
           <Text style={S.text}>
             {x.title} • {x.lang} • {x.version}
@@ -213,11 +373,25 @@ export function Extensions() {
                   )
                 }
               />
+              <Button
+                label="Enable installed APK"
+                disabled={busy}
+                on={() => trust(x)}
+              />
               <Button label="Uninstall" on={() => device.remove(x.pkg!)} />
             </View>
+          ) : x.meta && x.link && x.kind !== "Novel" ? (
+            <Button
+              label="Install / update script"
+              disabled={busy}
+              on={() => trust(x)}
+            />
           ) : null}
         </View>
       ))}
+      {found.length > limit && (
+        <Button label="Load more" on={() => more(limit + 30)} />
+      )}
     </View>
   );
 }

@@ -16,6 +16,7 @@ class DeviceModule : Module() {
   }
   override fun definition() = ModuleDefinition {
     Name("AniDashDevice")
+    AsyncFunction("script") { code:String, promise:expo.modules.kotlin.Promise -> ScriptHost(activity(),promise).start(code) }
     AsyncFunction("source") { pkg:String, payload:String ->
       checkName(pkg)
       SourceRuntime.execute(activity().application,pkg,payload)

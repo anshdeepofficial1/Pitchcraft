@@ -14,6 +14,9 @@ export type Entry = {
   next?: { episode: number; airingAt: number };
   related?: Entry[];
   cast?: string[];
+  voices?: { name: string; image: string; role: string }[];
+  status?: string;
+  origin?: string;
   trailer?: string;
 };
 export const statuses = [
@@ -101,6 +104,18 @@ export function media(a: any): Entry {
     related: a.relations?.nodes
       .filter((e: any) => e.type === "ANIME" && !e.isAdult)
       .map(media),
+    status: a.status,
+    origin: a.countryOfOrigin,
+    voices: a.characters?.edges?.flatMap(
+      (c: any) =>
+        c.voiceActors
+          ?.slice(0, 1)
+          .map((v: any) => ({
+            name: v.name.full,
+            image: v.image.large,
+            role: c.node.name.full,
+          })) || [],
+    ),
     cast: a.characters?.nodes.map((c: any) => c.name.full),
     trailer: a.trailer?.site === "youtube" ? a.trailer.id : undefined,
   };

@@ -1,3 +1,4 @@
+import { useTheme } from "./theme";
 import { useEffect, useState } from "react";
 import {
   View,
@@ -67,6 +68,7 @@ export function Button({
   icon?: keyof typeof Ionicons.glyphMap;
   disabled?: boolean;
 }) {
+  const theme = useTheme();
   return (
     <Pressable
       accessibilityRole="button"
@@ -77,12 +79,16 @@ export function Button({
       style={({ pressed }) => [
         S.btn,
         S.row,
-        active && S.purple,
+        active && { backgroundColor: theme.accent },
         { opacity: disabled || pressed ? 0.55 : 1 },
       ]}
     >
-      {icon && <Ionicons color="white" name={icon} size={17} />}
-      <Text style={{ color: "white", fontWeight: "600" }}>{label}</Text>
+      {icon && (
+        <Ionicons color={active ? "#111" : "white"} name={icon} size={17} />
+      )}
+      <Text style={{ color: active ? "#111" : "white", fontWeight: "600" }}>
+        {label}
+      </Text>
     </Pressable>
   );
 }

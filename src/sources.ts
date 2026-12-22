@@ -115,6 +115,22 @@ export async function resolve(
       .mappings?.anilist_id;
   if (!(id > 0)) throw Error("Missing AniList mapping");
   if (lang === "hi") {
+    try {
+      const data = await get(
+        "https://anidashgo.vercel.app/api/justanime?action=hindi&" +
+          new URLSearchParams({
+            title: e.title,
+            total: String(e.total || 0),
+            episode: String(ep),
+            kind: e.format === "MOVIE" ? "movie" : "series",
+          }),
+      );
+      const stream = direct(
+        data.sources?.filter((x: any) => x.kind !== "embed"),
+        "Auto",
+      );
+      if (stream) return stream;
+    } catch {}
     const getHindi = (action: string, q: string) =>
       get(backend + "/hindi?action=" + action + "&" + q);
     const item = (
@@ -154,6 +170,53 @@ export async function resolve(
           (type === "sub" ? d.hsub : null) ??
           (suffix.endsWith("/" + type) || type === "sub" ? d : null);
         const url = direct(block?.sources, "Auto");
+        if (url) return url;
+      } catch {}
+    }
+    const root = "https://anidashgo.vercel.app/api/";
+    const query = new URLSearchParams({
+      title: e.title,
+      anilistId: String(id),
+      episode: String(ep),
+      category: type,
+      year: String(e.year || ""),
+      eps: String(e.total || ""),
+      fmt: e.format || "",
+    });
+    for (const source of ["hianime", "anikoto"]) {
+      try {
+        let path = root + source + "?action=auto&" + query;
+        if (source === "hianime") {
+          const result = await get(
+            root + "hianime?action=search&query=" + encodeURIComponent(e.title),
+          );
+          const hit = result.results?.find(
+            (r: any) =>
+              String(r.anilistId) === String(id) ||
+              r.title?.trim().toLowerCase() === e.title.trim().toLowerCase(),
+          );
+          if (!hit?.id) continue;
+          path =
+            root +
+            "hianime?action=streams&id=" +
+            encodeURIComponent(hit.id) +
+            "&" +
+            query;
+        }
+        const data = await get(path);
+        const url = direct(
+          data.sources
+            ?.filter(
+              (r: any) => r.isDub === undefined || r.isDub === (type === "dub"),
+            )
+            .map((r: any) => ({
+              ...r,
+              url: r.url?.startsWith("/api/")
+                ? "https://anidashgo.vercel.app" + r.url
+                : r.url,
+            })),
+          "Auto",
+        );
         if (url) return url;
       } catch {}
     }

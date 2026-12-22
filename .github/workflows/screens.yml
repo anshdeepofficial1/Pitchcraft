@@ -77,7 +77,11 @@ jobs:
           }
           capture Home 20
           adb shell am start -W -a android.intent.action.VIEW -d anidash://anime/21 "$pkg" || true
-          capture Detail 12
+          capture Detail 22
+          adb shell input swipe 520 1750 520 830 580
+          capture Seasons 4
+          adb shell input swipe 520 1760 520 1000 600
+          capture Episodes 4
           adb shell input tap 680 2210
           capture Library 7
           adb shell input tap 940 2210

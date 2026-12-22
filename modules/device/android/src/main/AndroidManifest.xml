@@ -1,4 +1,9 @@
 <manifest xmlns:android="http://schemas.android.com/apk/res/android">
   <uses-permission android:name="android.permission.REQUEST_INSTALL_PACKAGES" />
   <uses-permission android:name="android.permission.REQUEST_DELETE_PACKAGES" />
+  <queries>
+    <package android:name="eu.kanade.tachiyomi.animeextension.hi.toonstream" />
+    <package android:name="eu.kanade.tachiyomi.animeextension.hi.animedubhindi" />
+    <package android:name="eu.kanade.tachiyomi.animeextension.hi.moviebox" />
+  </queries>
 </manifest>

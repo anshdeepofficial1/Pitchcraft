@@ -1,3 +1,4 @@
+import { Appearance } from "./theme";
 import { Bar, Round } from "./ui";
 import { Pressable as Row } from "react-native";
 import { Extensions } from "./Extensions";
@@ -235,6 +236,7 @@ export function More({ downloads }: { downloads: () => void }) {
   return (
     <ScrollView contentContainerStyle={S.pad}>
       <Bar title="Settings" />
+      <Appearance />
       <View style={S.panel}>
         <Text style={S.h}>
           {s ? s.name + " • " + s.service : "Local profile"}

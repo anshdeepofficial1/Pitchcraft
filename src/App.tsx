@@ -1,3 +1,5 @@
+import { useTheme } from "./theme";
+import { Image } from "expo-image";
 import { watch } from "./notifications";
 import { useEffect, useState } from "react";
 import {
@@ -27,6 +29,7 @@ const tabs = [
   ["Library", "albums", 2],
 ] as const;
 function Shell() {
+  const theme = useTheme();
   const [tab, select] = useState(0),
     [stack, set] = useState<Entry[]>([]),
     [file, play] = useState<Movie>(),
@@ -106,20 +109,27 @@ function Shell() {
   }, [ready]);
   if (!ready)
     return (
-      <View style={S.pad}>
+      <View style={{ flex: 1, justifyContent: "center", padding: 20 }}>
         {error ? (
           <>
             <Text style={S.text}>{error}</Text>
             <Button label="Retry" on={start} />
           </>
         ) : (
-          <ActivityIndicator />
+          <View style={{ alignItems: "center", gap: 16 }}>
+            <Image
+              source={require("../assets/icon.png")}
+              style={{ height: 94, width: 94, borderRadius: 24 }}
+            />
+            <Text style={S.head}>AniDash</Text>
+            <ActivityIndicator color={theme.accent} />
+          </View>
         )}
       </View>
     );
   const e = stack.at(-1);
   return (
-    <View style={S.body}>
+    <View style={[S.body, { backgroundColor: theme.background }]}>
       {(e || file || downloads) && (
         <View style={{ position: "absolute", top: 8, left: 12, zIndex: 10 }}>
           <Round icon="chevron-back" label="Back" on={back} />
@@ -202,12 +212,12 @@ function Shell() {
                 <Ionicons
                   name={icon}
                   size={24}
-                  color={tab === i ? "#ad46ff" : "white"}
+                  color={tab === i ? theme.accent : "white"}
                 />
                 <Text
                   style={{
                     fontWeight: "600",
-                    color: tab === i ? "#ad46ff" : "white",
+                    color: tab === i ? theme.accent : "white",
                     fontSize: 11,
                   }}
                 >
@@ -232,9 +242,10 @@ function Shell() {
   );
 }
 export default function App() {
+  const theme = useTheme();
   return (
     <SafeAreaProvider>
-      <SafeAreaView style={S.body}>
+      <SafeAreaView style={[S.body, { backgroundColor: theme.background }]}>
         <StatusBar barStyle="light-content" />
         <Shell />
       </SafeAreaView>

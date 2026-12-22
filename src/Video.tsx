@@ -1,3 +1,4 @@
+import { chosen, sourceVideo } from "./runtime";
 import { device } from "./device";
 import { resolve, type Addon } from "./sources";
 import { request } from "./api";
@@ -10,7 +11,12 @@ import { randomUUID } from "expo-crypto";
 import { read, write, scope, find, save, useStore } from "./store";
 import { checkpoint, resume, type Entry, type Mark } from "./model";
 import { Button, S, Field, Cover } from "./ui";
-export type Movie = { media: Entry; ep: number; uri: string };
+export type Movie = {
+  media: Entry;
+  ep: number;
+  headers?: Record<string, string>;
+  uri: string;
+};
 const key = () => scope() + "-files";
 export function filesFor(e?: Entry) {
   return read<Movie[]>(key(), []).filter(
@@ -39,6 +45,17 @@ export async function episodeVideo(media: Entry, ep: number) {
   if (offline) return offline;
   const owner = scope(),
     key = owner + "-repos";
+  const custom = chosen("Anime");
+  if (custom) {
+    const stream = await sourceVideo(
+      custom,
+      media,
+      ep,
+      read<string>("audio", "Auto"),
+    );
+    if (scope() !== owner) throw Error("Profile changed");
+    return stream;
+  }
   const active = read<string>(key + "-active", ""),
     addon = read<Addon[]>(key + "-streams", []).find((a) => a.url === active);
   if (active && !addon) throw Error("Select a valid extension");
@@ -102,7 +119,7 @@ export function Player({ v, play }: { v: Movie; play: (x: Movie) => void }) {
   );
   const profile = useRef(scope()),
     [error, set] = useState("");
-  const player = useVideoPlayer(v.uri, (p) => {
+  const player = useVideoPlayer({ uri: v.uri, headers: v.headers }, (p) => {
     p.timeUpdateEventInterval = 1;
     p.playbackRate = rate;
   });
