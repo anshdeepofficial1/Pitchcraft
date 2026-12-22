@@ -98,16 +98,13 @@ jobs:
           capture Cast 14
           python3 scripts-ui.py "Back to anime"
           sleep 6
-          for i in 1 2 3 4 5; do
-            capture Scroll$i 2
-            if python3 scripts-ui.py "Play trailer"; then
-              capture Trailer 24
-              python3 scripts-ui.py "Close trailer"
-              break
-            fi
-            adb shell input swipe 520 1820 520 1000 900
-            sleep 2
-          done
+          adb shell input swipe 520 1900 520 450 1050
+          sleep 2
+          adb shell input swipe 510 1800 510 1120 900
+          capture AfterCast 3
+          python3 scripts-ui.py "Play trailer"
+          capture Trailer 22
+          python3 scripts-ui.py "Close trailer"
           test -f shots/Trailer.png
           sleep 2
           adb logcat -d -s AndroidRuntime:E ReactNativeJS:E | tail -50

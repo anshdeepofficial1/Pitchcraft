@@ -1,5 +1,5 @@
 import { Actor, Trailer, People } from "./people";
-import { BackHandler } from "react-native";
+import { BackHandler, Modal } from "react-native";
 import { useEffect } from "react";
 import { SourceChoice } from "./sourceChoice";
 import { artwork } from "./art";
@@ -610,10 +610,27 @@ export function Detail({
     borderRadius: 6,
     fontSize: 13,
   };
-  if (typeof overlay === "number")
-    return <Actor id={overlay} open={open} close={() => show(undefined)} />;
-  if (typeof overlay === "string")
-    return <Trailer id={overlay} close={() => show(undefined)} />;
+  if (overlay !== undefined) {
+    const close = () => show(undefined);
+    return (
+      <Modal visible onRequestClose={close} hardwareAccelerated>
+        <View style={{ flex: 1, backgroundColor: "#000" }}>
+          {typeof overlay === "number" ? (
+            <Actor
+              id={overlay}
+              open={(entry) => {
+                close();
+                open(entry);
+              }}
+              close={close}
+            />
+          ) : (
+            <Trailer id={overlay} close={close} />
+          )}
+        </View>
+      </Modal>
+    );
+  }
   return (
     <ScrollView contentContainerStyle={{ paddingBottom: 112 }}>
       <View
