@@ -130,7 +130,7 @@ function Shell() {
       )}
       <View style={{ flex: 1, paddingTop: file || downloads ? 54 : 0 }}>
         {file ? (
-          <Player v={file} />
+          <Player key={file.uri + ":" + file.ep} v={file} play={play} />
         ) : e ? (
           <Detail key={e.id} open={open} item={e} play={play} />
         ) : downloads ? (

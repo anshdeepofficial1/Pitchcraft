@@ -5,10 +5,7 @@
     "version": "5.0.0",
     "orientation": "default",
     "icon": "./assets/icon.png",
-    "scheme": [
-      "anidash",
-      "shonenx"
-    ],
+    "scheme": ["anidash", "shonenx"],
     "userInterfaceStyle": "dark",
     "android": {
       "package": "com.anidash.anime",
@@ -17,14 +14,12 @@
     },
     "plugins": [
       "expo-secure-store",
-      "expo-video",
+      ["expo-video", { "supportsPictureInPicture": true }],
       "expo-notifications",
       "expo-web-browser",
       "expo-local-authentication",
       "./signing.js"
     ],
-    "platforms": [
-      "android"
-    ]
+    "platforms": ["android"]
   }
 }

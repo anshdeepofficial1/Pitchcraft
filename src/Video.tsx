@@ -1,3 +1,5 @@
+import { resolve, type Addon } from "./sources";
+import { request } from "./api";
 import { useEffect, useRef, useState } from "react";
 import { View, Text, AppState, Alert, ScrollView } from "react-native";
 import { VideoView, useVideoPlayer } from "expo-video";
@@ -29,7 +31,53 @@ export async function pickVideo(e: Entry, ep: number) {
   f.moveSync(new File(Paths.document, randomUUID() + f.extension));
   return remember(e, ep, f);
 }
-export function Player({ v }: { v: Movie }) {
+export async function episodeVideo(media: Entry, ep: number) {
+  const offline = filesFor(media).find(
+    (v) => v.ep === ep && new File(v.uri).exists,
+  );
+  if (offline) return offline;
+  const owner = scope(),
+    key = owner + "-repos";
+  const active = read<string>(key + "-active", ""),
+    addon = read<Addon[]>(key + "-streams", []).find((a) => a.url === active);
+  if (active && !addon) throw Error("Select a valid extension");
+  const uri = await resolve(media, ep, read<string>("audio", "Auto"), addon);
+  if (scope() !== owner) throw Error("Account changed");
+  return { media, ep, uri };
+}
+export function Player({ v, play }: { v: Movie; play: (x: Movie) => void }) {
+  const [rate, change] = useState(() => read<number>("speed", 1)),
+    [fit, resize] = useState<"contain" | "cover" | "fill">("contain"),
+    [height, limit] = useState(0),
+    [tracks, refresh] = useState(0),
+    [skip, jump] = useState<any>();
+  const [auto, toggleAuto] = useState(() => read<boolean>("autonext", false));
+  const enabled = useRef(auto);
+  const segments = useRef<any[]>([]);
+  useEffect(() => {
+    let alive = true;
+    if (v.media.mal)
+      request(
+        "https://api.aniskip.com/v2/skip-times/" +
+          v.media.mal +
+          "/" +
+          v.ep +
+          "?types[]=op&types[]=ed&episodeLength=0",
+      )
+        .then((d) => {
+          if (alive && Array.isArray(d.results)) segments.current = d.results;
+        })
+        .catch(() => {});
+    return () => {
+      alive = false;
+    };
+  }, [v]);
+  async function move(n: number) {
+    const next = await episodeVideo(v.media, n);
+    if (profile.current === scope() && mounted.current) play(next);
+  }
+  const mounted = useRef(true);
+
   const { cache } = useStore();
   const current = useRef<Mark>(
     find(cache.list, v.media) || {
@@ -45,8 +93,10 @@ export function Player({ v }: { v: Movie }) {
     [error, set] = useState("");
   const player = useVideoPlayer(v.uri, (p) => {
     p.timeUpdateEventInterval = 1;
+    p.playbackRate = rate;
   });
   useEffect(() => {
+    mounted.current = true;
     let position = 0,
       duration = 0,
       started = false,
@@ -58,6 +108,7 @@ export function Player({ v }: { v: Movie }) {
       const r = resume(current.current);
       if (r.ep === v.ep && r.sec) player.currentTime = r.sec;
       player.play();
+      refresh((i) => i + 1);
       selectAudio();
       selectSub();
     };
@@ -89,6 +140,7 @@ export function Player({ v }: { v: Movie }) {
       return (aliases[iso] || iso) === code;
     }
     function selectAudio() {
+      refresh((i) => i + 1);
       if (audio === "Auto") return;
       const available = player.availableAudioTracks;
       const choice = available.find((t) => match(audio, t.language));
@@ -105,6 +157,7 @@ export function Player({ v }: { v: Movie }) {
       }
     }
     function selectSub() {
+      refresh((i) => i + 1);
       if (sub === "Off") player.subtitleTrack = null;
       else if (sub !== "Auto")
         player.subtitleTrack =
@@ -121,6 +174,13 @@ export function Player({ v }: { v: Movie }) {
       if (!ended) {
         position = Math.floor(t.currentTime);
         duration = player.duration;
+        jump(
+          segments.current.find(
+            (s) =>
+              s?.interval?.startTime <= position &&
+              position < s.interval.endTime,
+          ),
+        );
       }
     });
     const c = player.addListener("playingChange", (x) => {
@@ -130,28 +190,141 @@ export function Player({ v }: { v: Movie }) {
       ended = true;
       position = duration = player.duration;
       persist();
+      if (enabled.current && (!v.media.total || v.ep < v.media.total))
+        move(v.ep + 1).catch((e) => set(String(e)));
     });
     const e = AppState.addEventListener("change", (s) => {
       if (s !== "active") persist();
     });
     if (player.status === "readyToPlay") start();
     return () => {
+      mounted.current = false;
       [a, b, c, d, e, at, st].forEach((x) => x.remove());
       persist();
     };
   }, [player, v]);
   return (
-    <View style={S.pad}>
+    <ScrollView contentContainerStyle={S.pad}>
       <Text style={S.h}>
         {v.media.title} • Episode {v.ep}
       </Text>
       <VideoView
         player={player}
         nativeControls
+        allowsPictureInPicture
+        startsPictureInPictureAutomatically
+        contentFit={fit}
         style={{ width: "100%", aspectRatio: 16 / 9 }}
       />
-      <Text style={S.text}>{error}</Text>
-    </View>
+      {error ? <Text style={S.text}>{error}</Text> : null}
+      <View style={S.wrap}>
+        {skip && (
+          <Button
+            active
+            label={skip.skipType === "op" ? "Skip intro" : "Skip ending"}
+            on={() => {
+              player.currentTime = skip.interval.endTime;
+            }}
+          />
+        )}
+        <Button
+          label="Previous"
+          disabled={v.ep <= 1}
+          on={() => move(v.ep - 1)}
+        />
+        <Button label="−10s" on={() => player.seekBy(-10)} />
+        <Button label="+10s" on={() => player.seekBy(10)} />
+        <Button
+          label="Next"
+          disabled={!!v.media.total && v.ep >= v.media.total}
+          on={() => move(v.ep + 1)}
+        />
+        <Button
+          label="Autoplay"
+          active={auto}
+          on={() => {
+            enabled.current = !auto;
+            write("autonext", !auto);
+            toggleAuto(!auto);
+          }}
+        />
+        <Button
+          label={fit}
+          on={() =>
+            resize(
+              fit === "contain"
+                ? "cover"
+                : fit === "cover"
+                  ? "fill"
+                  : "contain",
+            )
+          }
+        />
+      </View>
+      <Text style={S.h}>Playback speed</Text>
+      <View style={S.wrap}>
+        {[0.5, 0.75, 1, 1.25, 1.5, 1.75, 2].map((n) => (
+          <Button
+            key={n}
+            label={n + "×"}
+            active={rate === n}
+            on={() => {
+              player.playbackRate = n;
+              write("speed", n);
+              change(n);
+            }}
+          />
+        ))}
+      </View>
+      <Text style={S.h}>Maximum resolution</Text>
+      <View style={S.wrap}>
+        {[0, 480, 720, 1080, 2160].map((n) => (
+          <Button
+            key={n}
+            label={n ? n + "p" : "Auto"}
+            active={height === n}
+            on={() => {
+              player.maxResolution = n
+                ? { width: Math.ceil((n * 16) / 9), height: n }
+                : null;
+              limit(n);
+            }}
+          />
+        ))}
+      </View>
+      <Text style={S.h}>Audio</Text>
+      <View style={S.wrap}>
+        {player.availableAudioTracks.map((t, i) => (
+          <Button
+            key={i}
+            label={t.label || t.language || String(i + 1)}
+            on={() => {
+              player.audioTrack = t;
+              set("");
+              player.play();
+            }}
+          />
+        ))}
+      </View>
+      <Text style={S.h}>Subtitles</Text>
+      <View style={S.wrap}>
+        <Button
+          label="Off"
+          on={() => {
+            player.subtitleTrack = null;
+          }}
+        />
+        {player.availableSubtitleTracks.map((t, i) => (
+          <Button
+            key={i}
+            label={t.label || t.language || String(i + 1)}
+            on={() => {
+              player.subtitleTrack = t;
+            }}
+          />
+        ))}
+      </View>
+    </ScrollView>
   );
 }
 export function Downloads({ play }: { play: (v: Movie) => void }) {

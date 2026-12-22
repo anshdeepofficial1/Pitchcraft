@@ -24,7 +24,13 @@ import { Button, Cover, S, Choice, Shelf, Field, useLoad, Wait } from "./ui";
 import { find, save, sync, useStore, discard } from "./store";
 import * as api from "./api";
 import { statuses, resume, type Mark, type Entry, type Tracker } from "./model";
-import { VideoLink, pickVideo, type Movie, filesFor } from "./Video";
+import {
+  episodeVideo,
+  VideoLink,
+  pickVideo,
+  type Movie,
+  filesFor,
+} from "./Video";
 type Open = { open: (e: Entry) => void };
 export function Home({ open }: Open) {
   const h = useLoad(api.home, "home"),
@@ -328,11 +334,14 @@ export function Detail({
         </View>
         <Text style={S.muted}>{e.genres?.join(" • ")}</Text>
         <Button
-          icon={v ? "play" : "folder-open"}
+          icon="play"
           active
-          label={v ? "Play episode " + ep : "Open video for episode " + ep}
+          label={"Play episode " + ep}
+          on={async () => play(await episodeVideo(e, ep))}
+        />
+        <Button
+          label="Import local video"
           on={async () => {
-            if (v) return play(v);
             const f = await pickVideo(e, ep);
             if (f) play(f);
           }}
@@ -506,11 +515,11 @@ export function Detail({
                       }),
                   },
                   {
-                    text: file ? "Play" : "Open video",
+                    text: "Play",
                     onPress: () =>
                       file
                         ? play(file)
-                        : pickVideo(e, x.mal_id)
+                        : episodeVideo(e, x.mal_id)
                             .then((f) => f && play(f))
                             .catch((err) => Alert.alert(String(err))),
                   },

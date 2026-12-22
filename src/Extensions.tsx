@@ -1,3 +1,4 @@
+import { manifest, type Addon } from "./sources";
 import { useState } from "react";
 import { View, Text, Alert, Linking } from "react-native";
 import { read, write, scope } from "./store";
@@ -13,6 +14,16 @@ type Source = {
 type Repo = { url: string; items: Source[] };
 export function Extensions() {
   const key = scope() + "-repos";
+  const [addons, update] = useState(() => read<Addon[]>(key + "-streams", []));
+  const [selected, select] = useState(() => read<string>(key + "-active", ""));
+  function activate(url: string) {
+    write(key + "-active", url);
+    select(url);
+  }
+  function install(list: Addon[]) {
+    write(key + "-streams", list);
+    update(list);
+  }
   const [repos, set] = useState(() => read<Repo[]>(key, [])),
     [url, edit] = useState(""),
     [term, query] = useState(""),
@@ -31,6 +42,13 @@ export function Extensions() {
     toggle(true);
     try {
       const rows = await request(u.href);
+      if (!Array.isArray(rows)) {
+        const a = manifest(u.href, rows);
+        install([a, ...addons.filter((x) => x.url !== a.url)]);
+        activate(a.url);
+        edit("");
+        return;
+      }
       if (!Array.isArray(rows) || !rows.length || rows.length > 5000)
         throw Error("Expected an extension index array");
       const items: Source[] = rows
@@ -74,13 +92,44 @@ export function Extensions() {
   );
   return (
     <View style={S.panel}>
-      <Text style={S.h}>Extension catalogs</Text>
+      <Text style={S.h}>Extensions</Text>
       <Text style={S.muted}>
-        Browse repository metadata only. APK and script execution are
-        unavailable in this preview.
+        Install an HTTPS Stremio manifest for direct playback. Aniyomi APK and
+        Mangayomi script indexes are browse-only.
       </Text>
-      <Field value={url} set={edit} placeholder="HTTPS repository index" />
-      <Button label="Add repository" disabled={busy} on={() => add(url)} />
+      <Field
+        value={url}
+        set={edit}
+        placeholder="HTTPS index or manifest.json"
+      />
+      <Button
+        label="Install or add catalog"
+        disabled={busy}
+        on={() => add(url)}
+      />
+      <Button
+        active={!selected}
+        label="Automatic playback"
+        on={() => activate("")}
+      />
+      {addons.map((a) => (
+        <View key={a.url} style={S.wrap}>
+          <Button
+            active={selected === a.url}
+            label={a.name + " " + a.version}
+            on={() => activate(a.url)}
+          />
+          <Button disabled={busy} label="Update" on={() => add(a.url)} />
+          <Button
+            disabled={busy}
+            label="Uninstall"
+            on={() => {
+              if (selected === a.url) activate("");
+              install(addons.filter((x) => x.url !== a.url));
+            }}
+          />
+        </View>
+      ))}
       {repos.map((r) => (
         <View key={r.url}>
           <Text style={S.muted}>{r.url}</Text>
