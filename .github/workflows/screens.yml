@@ -76,6 +76,10 @@ jobs:
             adb exec-out screencap -p > shots/"$1".png
           }
           capture Welcome 16
+          if adb shell dumpsys window | grep "mCurrentFocus.*Not Responding: com.google.android.apps.nexuslauncher"; then
+            python3 scripts-ui.py "Close app"
+            capture Welcome 4
+          fi
           adb logcat -d -s AndroidRuntime:E ReactNativeJS:E | tail -60
           python3 scripts-ui.py "Use defaults"
           capture Home 14
