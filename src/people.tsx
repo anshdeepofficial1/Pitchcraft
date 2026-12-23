@@ -16,11 +16,11 @@ export function Trailer({ id, close }: { id: string; close: () => void }) {
     return <Button label="Invalid trailer · Back" on={close} />;
   const origin = "https://com.anidash.anime.preview";
   const html =
-    '<html><head><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="referrer" content="strict-origin-when-cross-origin"></head><body style="margin:0;background:black"><div id="player"></div><script>function onYouTubeIframeAPIReady(){new YT.Player("player",{width:"100%",height:"100%",videoId:"' +
+    '<html><head><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="referrer" content="strict-origin-when-cross-origin"></head><body style="margin:0;background:black"><div id="player"></div><script>var timer=setTimeout(function(){window.ReactNativeWebView.postMessage("timeout")},20000);function onYouTubeIframeAPIReady(){new YT.Player("player",{width:"100%",height:"100%",videoId:"' +
     id +
     '",playerVars:{playsinline:1,autoplay:1,origin:"' +
     origin +
-    '"},events:{onError:function(e){window.ReactNativeWebView.postMessage(String(e.data))}}})}</script><script src="https://www.youtube.com/iframe_api"></script></body></html>';
+    '"},events:{onReady:function(){clearTimeout(timer)},onError:function(e){clearTimeout(timer);window.ReactNativeWebView.postMessage(String(e.data))}}})}</script><script src="https://www.youtube.com/iframe_api"></script></body></html>';
   return (
     <View style={{ flex: 1, padding: 14, gap: 16 }}>
       <Bar
@@ -48,7 +48,7 @@ export function Trailer({ id, close }: { id: string; close: () => void }) {
               onError={() => fail("The trailer could not load.")}
               onMessage={(e) =>
                 fail(
-                  "YouTube cannot play this embedded trailer (" +
+                  e.nativeEvent.data === "timeout" ? "Trailer timed out. Check your connection and retry." : "YouTube cannot play this embedded trailer (" +
                     e.nativeEvent.data.slice(0, 5) +
                     ").",
                 )

@@ -19,6 +19,11 @@ function cached(e:Entry){
   }
   return memory.get(k);
 }
+export function initialEpisode(e:Entry,progress:number){
+  const saved=cached(e);
+  return progress===1 && saved?.progress===progress && saved.ep>0 &&
+    (!e.total || saved.ep<=e.total) ? saved.ep : progress;
+}
 export function episodeArt(art:Art|undefined, ep:number){
   return art?.seasons.find(s=>s.first<=ep && ep<=s.last)?.image ||
     art?.rows.find(r=>r.ep===ep)?.image || art?.meta?.poster as string|undefined;

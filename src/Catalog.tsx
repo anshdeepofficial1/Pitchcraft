@@ -1,8 +1,8 @@
 import { Actor, Trailer, People } from "./people";
 import { BackHandler, Modal } from "react-native";
-import { useEffect } from "react";
+import { useEffect, useRef } from "react";
 import { SourceChoice } from "./sourceChoice";
-import { CardArt, usePosters, episodeArt, rememberPoster, loadArt } from "./posters";
+import { initialEpisode, CardArt, usePosters, episodeArt, rememberPoster, loadArt } from "./posters";
 import { Ionicons } from "@expo/vector-icons";
 import { Round, Bar, warn } from "./ui";
 import { read, write, scope } from "./store";
@@ -556,14 +556,15 @@ export function Detail({
     score: 0,
     updated: 0,
   };
-  const [page, set] = useState(Math.floor((resume(m).ep - 1) / 100)),
+  const firstEpisode = mark ? resume(m).ep : initialEpisode(item,1);
+  const [page, set] = useState(Math.floor((firstEpisode - 1) / 100)),
     [hide, toggle] = useState(false),
     [selected, choose] = useState<number>();
   const a = useLoad(
     () => (e.mal ? api.episodes(e.mal, page + 1) : Promise.resolve([])),
     e.mal + "-" + page,
   );
-  const ep = selected || resume(m).ep;
+  const ep = selected || firstEpisode;
   const videos = filesFor(e),
     v = videos.find((x) => x.ep === ep);
   const update = (u: Partial<Mark>) => save({ ...m, media: e, ...u });
@@ -588,20 +589,40 @@ export function Detail({
   const season = art?.seasons.find((s) => s.first <= ep && ep <= s.last);
   const still = art?.rows.find((row) => row.ep === ep);
   const meta = art?.meta;
-  const trailer = e.trailer || meta?.trailers?.[0]?.source;
+  const trailer = [e.trailer, ...(Array.isArray(meta?.trailers)
+    ? meta.trailers.map((t: {source?: string}) => t?.source) : [])]
+    .find(id => typeof id === "string" && /^[a-zA-Z0-9_-]{11}$/.test(id));
   const [broken, failImage] = useState("");
   const [noLogo, failLogo] = useState(false);
   const [allEpisodes, toggleList] = useState(false);
   const poster = episodeArt(art,ep);
   const progressEpisode=resume(m).ep;
   useEffect(()=>{
-    if(poster && broken!==poster)rememberPoster(e,ep,progressEpisode,poster);
+    if(poster && broken!==poster) rememberPoster(e,ep,progressEpisode,poster);
   },[poster,broken,e.id,e.mal,ep,progressEpisode]);
   const selectEpisode = (n: number) => {
     choose(n);
     set(Math.floor((n - 1) / 100));
   };
-  const jump = async () => play(await episodeVideo(e, ep));
+  const [resolving, setResolving] = useState(false);
+  const requestId = useRef(0);
+  useEffect(() => {
+    setResolving(false);
+    return () => { requestId.current++; };
+  }, [ep, e.id, session?.id, session?.service, overlay]);
+  const jump = async (episode = ep) => {
+    if (resolving) return;
+    const id = ++requestId.current;
+    setResolving(true);
+    try {
+      const movie = await episodeVideo(e, episode);
+      if (id === requestId.current) play(movie);
+    } catch (error) {
+      if (id === requestId.current) warn(error);
+    } finally {
+      if (id === requestId.current) setResolving(false);
+    }
+  };
   const chip = {
     color: "#ddd",
     paddingHorizontal: 8,
@@ -715,7 +736,10 @@ export function Detail({
       <View style={[S.pad, { paddingBottom: 12 }]}>
         <View style={S.row}>
           <Pressable
-            onPress={() => jump().catch(warn)}
+            disabled={resolving}
+            accessibilityRole="button"
+            accessibilityState={{busy: resolving}}
+            onPress={() => void jump()}
             style={{
               backgroundColor: "#f6f6f8",
               flex: 1,
@@ -730,10 +754,10 @@ export function Detail({
           >
             <Ionicons name="play" size={22} />
             <Text style={{ color: "#111", fontWeight: "700" }}>
-              {progress
+              {resolving ? "Loading…" : progress
                 ? "Resume E" + ep
                 : ep === 1
-                  ? "Play on AniDash"
+                  ? "Play"
                   : "Play episode " + ep}
             </Text>
           </Pressable>
@@ -1112,8 +1136,8 @@ export function Detail({
                 label={"Watched through " + ep}
                 on={() =>
                   update({
-                    count: ep,
-                    status: ep === e.total ? "COMPLETED" : "CURRENT",
+                    count: Math.max(m.count, ep),
+                    status: Math.max(m.count, ep) === e.total ? "COMPLETED" : "CURRENT",
                   })
                 }
               />
@@ -1154,7 +1178,7 @@ export function Detail({
                   style={[S.panel, x.mal_id === ep && S.purple]}
                   onPress={() => {
                     choose(x.mal_id);
-                    const file = videos.find((f) => f.ep === x.mal_id);
+
                     Alert.alert("Episode " + x.mal_id, x.title, [
                       { text: "Close" },
                       {
@@ -1170,12 +1194,7 @@ export function Detail({
                       },
                       {
                         text: "Play",
-                        onPress: () =>
-                          file
-                            ? play(file)
-                            : episodeVideo(e, x.mal_id)
-                                .then((f) => f && play(f))
-                                .catch((err) => Alert.alert(String(err))),
+                        onPress: () => void jump(x.mal_id),
                       },
                     ]);
                   }}
